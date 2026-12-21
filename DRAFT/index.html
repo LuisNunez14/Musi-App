@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Mi Música</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Mi Música">
+<meta name="theme-color" content="#111114">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="logo.png">
+<link rel="icon" href="logo.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+  <header class="topbar">
+    <div class="brand"><img id="brandLogo" src="logo.png" alt=""><h1 id="viewTitle">Biblioteca</h1></div>
+    <div class="topbar-actions" id="topActions"></div>
+  </header>
+
+  <main id="view"></main>
+
+  <!-- Mini player -->
+  <div id="mini" class="mini hidden">
+    <div class="mini-progress"><div id="miniBar"></div></div>
+    <div class="mini-body">
+      <div class="mini-art" id="miniArt"></div>
+      <div class="mini-text" id="miniOpen">
+        <div class="mini-title" id="miniTitle"></div>
+        <div class="mini-artist" id="miniArtist"></div>
+      </div>
+      <button class="icon-btn" id="miniPlay" aria-label="Reproducir"></button>
+      <button class="icon-btn" id="miniNext" aria-label="Siguiente"></button>
+    </div>
+  </div>
+
+  <nav class="tabbar">
+    <button data-tab="library" class="active"><span class="ti" data-icon="music"></span>Biblioteca</button>
+    <button data-tab="playlists"><span class="ti" data-icon="list"></span>Playlists</button>
+    <button data-tab="settings"><span class="ti" data-icon="gear"></span>Ajustes</button>
+  </nav>
+</div>
+
+<!-- Full player -->
+<section id="player" class="player">
+  <div class="player-bg" id="playerBg"></div>
+  <div class="player-inner">
+    <button class="grabber" id="playerClose" aria-label="Cerrar"><span></span></button>
+    <div class="player-art" id="playerArt"></div>
+    <div class="player-meta">
+      <div class="player-title" id="playerTitle"></div>
+      <div class="player-artist" id="playerArtist"></div>
+    </div>
+    <div class="seek">
+      <input type="range" id="seek" min="0" max="1000" value="0">
+      <div class="times"><span id="tCur">0:00</span><span id="tDur">0:00</span></div>
+    </div>
+    <div class="controls">
+      <button class="icon-btn small" id="btnShuffle" aria-label="Aleatorio"></button>
+      <button class="icon-btn big" id="btnPrev" aria-label="Anterior"></button>
+      <button class="icon-btn huge" id="btnPlay" aria-label="Reproducir"></button>
+      <button class="icon-btn big" id="btnNext" aria-label="Siguiente"></button>
+      <button class="icon-btn small" id="btnRepeat" aria-label="Repetir"></button>
+    </div>
+    <div class="player-extra">
+      <button class="pill" id="btnQueue">Cola</button>
+      <button class="pill" id="btnSleep">Temporizador</button>
+      <button class="pill" id="btnAddPl">+ Playlist</button>
+    </div>
+  </div>
+</section>
+
+<!-- Sheets / modals -->
+<div id="sheetWrap" class="sheet-wrap hidden">
+  <div class="sheet" id="sheet"></div>
+</div>
+<div id="toast" class="toast"></div>
+
+<input type="file" id="fileInput" accept="audio/*,.mp3,.m4a,.aac,.wav" multiple hidden>
+<input type="file" id="iconInput" accept="image/*" hidden>
+<input type="file" id="dirInput" webkitdirectory directory multiple hidden>
+<input type="file" id="updInput" accept="audio/*,.mp3,.m4a,.aac,.wav" multiple hidden>
+
+<audio id="audio" preload="auto" playsinline></audio>
+
+<script src="app.js"></script>
+</body>
+</html>
