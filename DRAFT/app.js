@@ -387,6 +387,8 @@ function syncTime(){
     try { navigator.mediaSession.setPositionState({duration:d, position:Math.min(c,d), playbackRate:audio.playbackRate || 1}); } catch {}
   }
 }
+function lockMode(){ return localStorage.getItem('lockMode') || 'skip'; } // skip | track
+function skip(sec){ const d = audio.duration || 0; audio.currentTime = Math.max(0, Math.min(d ? d - 0.5 : Infinity, (audio.currentTime || 0) + sec)); syncTime(); }
 function setupMediaSession(){
   if (!('mediaSession' in navigator)) return;
   const ms = navigator.mediaSession;
@@ -396,9 +398,9 @@ function setupMediaSession(){
   h('previoustrack', prev);
   h('nexttrack', () => next());
   h('seekto', e => { if (e.seekTime != null) audio.currentTime = e.seekTime; });
-  // Sin estos, iOS muestra "-10s / +10s" en la pantalla de bloqueo en vez de anterior/siguiente
-  h('seekbackward', null);
-  h('seekforward', null);
+  // iOS muestra en la pantalla de bloqueo o "-10 s / +10 s" o "anterior / siguiente", no ambos. Se elige en Ajustes.
+  if (lockMode() === 'skip') { h('seekbackward', () => skip(-10)); h('seekforward', () => skip(10)); }
+  else { h('seekbackward', null); h('seekforward', null); }
 }
 function highlightPlaying(){
   document.querySelectorAll('.track').forEach(el => el.classList.toggle('playing', el.dataset.id === currentId));
@@ -587,6 +589,10 @@ async function renderSettings(){
     </div>
     <p class="note">Si no eliges un ícono aquí, la app usa el archivo <b>logo.png</b> de su carpeta: cámbialo por tu logo y vuelve a publicar.<br>El nombre y el ícono se aplican al <b>agregar</b> la app a tu pantalla de inicio. Si ya la tienes instalada y quieres cambiarlos: cámbialos aquí, borra el ícono viejo de la pantalla de inicio (tu música se borra con él) y vuelve a agregarla desde Safari. También puedes cambiar el nombre en la pantalla de "Agregar a inicio".</p>
   </div>
+  <div class="group"><h3>Pantalla de bloqueo</h3><div class="card"><div class="chips" style="padding:12px">
+    <button class="chip${lockMode()==='skip'?' on':''}" data-lock="skip">−10 s / +10 s</button>
+    <button class="chip${lockMode()==='track'?' on':''}" data-lock="track">Anterior / Siguiente</button></div></div>
+    <p class="note">iOS solo deja mostrar uno de los dos pares de botones. Dentro de la app tienes ambos.</p></div>
   <div class="group"><h3>Color</h3><div class="card"><div class="swatches">${ACCENTS.map(c => `<button class="swatch${c===acc?' on':''}" data-acc="${c}" style="background:${c}"></button>`).join('')}</div></div></div>
   <div class="group"><h3>Almacenamiento</h3><div class="card">
     <div class="item"><span class="lbl">Canciones</span><span class="val">${S.tracks.length} · ${totalMB.toFixed(0)} MB</span></div>
@@ -897,6 +903,7 @@ document.addEventListener('click', e => {
     if (t.closest('#plMore')) return playlistMenu(pl);
   }
   if (t.closest('#pickIcon')) return $('#iconInput').click();
+  const lk = t.closest('[data-lock]'); if (lk) { localStorage.setItem('lockMode', lk.dataset.lock); setupMediaSession(); render(); return toast('Pantalla de bloqueo actualizada'); }
   if (t.closest('#linkFolder')) return linkAppFolder();
   if (t.closest('#saveLogo')) return saveLogoToFolder(true);
   if (t.closest('#dlIcon')) { const a = document.createElement('a'); a.href = localStorage.getItem('iconData'); a.download = 'logo.png'; document.body.appendChild(a); a.click(); a.remove(); return toast('Guarda logo.png en la carpeta de la app'); }
@@ -939,6 +946,8 @@ $('#btnShuffle').onclick = () => {
 };
 $('#btnRepeat').onclick = () => { S.repeat = {off:'all', all:'one', one:'off'}[S.repeat]; saveModes(); toast({off:'Repetir desactivado', all:'Repetir todo', one:'Repetir una'}[S.repeat]); };
 $('#btnQueue').onclick = queueSheet;
+$('#btnBack10').onclick = () => skip(-10);
+$('#btnFwd10').onclick = () => skip(10);
 $('#btnSleep').onclick = sleepSheet;
 $('#btnAddPl').onclick = () => currentId && addToPlaylistMenu([currentId]);
 $('#playerClose').onclick = closePlayer;
