@@ -187,7 +187,7 @@ async function importFiles(files, opts = {}){
   box.className = 'progress-import';
   box.innerHTML = `<div id="impTxt">${opts.update ? 'Actualizando' : 'Importando'}…</div><div class="b"><div id="impBar"></div></div>`;
   $('#view').prepend(box);
-  const keys = libraryKeys();
+  const keys = libraryKeys(), newIds = [];
   let n = 0, added = 0, skipped = 0, failed = 0;
   for (const f of files) {
     $('#impTxt') && ($('#impTxt').textContent = `${opts.update ? 'Revisando' : 'Importando'} ${n+1} de ${files.length}: ${f.name}`);
@@ -201,18 +201,19 @@ async function importFiles(files, opts = {}){
       const parts = (f.webkitRelativePath || '').split('/');
       if (!folderId && parts.length > 2) folderId = (await folderByName(parts[parts.length - 2])).id;
       const id = uid();
-      const blob = new Blob([await f.arrayBuffer()], {type: f.type || 'audio/mpeg'});
+      // Guardar el archivo tal cual: no se carga entero en memoria (evita que iOS cierre la app con canciones largas)
+      const blob = f;
       const t = {
         id, title, origTitle: title, fname: f.name,
         artist: tags.artist || 'Artista desconocido',
         album: tags.album || '',
         cover: tags.cover ? await shrinkCover(tags.cover) : null,
-        duration: await getDuration(blob),
+        duration: 0, // se calcula al reproducirla
         added: Date.now(), size: blob.size, folderId,
       };
       await DB.put('audio', {id, blob});
       await DB.put('tracks', t);
-      S.tracks.push(t);
+      S.tracks.push(t); newIds.push(id);
       keys.add(t.size + '|' + normName(f.name)); keys.add(t.size + '|' + normName(title));
       added++;
     } catch (e) {
@@ -223,6 +224,7 @@ async function importFiles(files, opts = {}){
       $('#impBar') && ($('#impBar').style.width = (n/files.length*100) + '%');
     }
   }
+  if (newIds.length && S.queue.length) { S.queue.push(...newIds); S.contextIds.push(...newIds); saveLast(); }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
   render();
   const msg = `${added} nueva${added === 1 ? '' : 's'}` + (skipped ? ` · ${skipped} ya estaba${skipped === 1 ? '' : 'n'}` : '') + (failed ? ` · ${failed} con error` : '');
@@ -275,10 +277,17 @@ async function playIndex(i, autoplay = true){
   currentId = id;
   audio.src = currentURL;
   if (autoplay) { try { await audio.play(); } catch (e) { console.warn(e); } }
-  localStorage.setItem('last', JSON.stringify({queue:S.queue, qi:S.qi, ctx:S.contextIds}));
+  saveLast();
   updateNowPlaying();
   highlightPlaying();
 }
+function saveLast(){
+  try { localStorage.setItem('last', JSON.stringify({queue:S.queue, qi:S.qi, ctx:S.contextIds, id:currentId, t:Math.floor(audio.currentTime || 0)})); } catch {}
+}
+let lastSave = 0;
+audio.addEventListener('timeupdate', () => { if (Date.now() - lastSave > 4000) { lastSave = Date.now(); saveLast(); } });
+audio.addEventListener('pause', saveLast);
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveLast(); });
 function playTrack(id, ids){ setQueue(ids, id); playIndex(S.qi); }
 function toggle(){
   if (!currentId) { if (S.queue.length) return playIndex(Math.max(0,S.qi)); if (S.tracks.length) return playTrack(S.tracks[0].id, sortedTracks().map(t=>t.id)); return; }
@@ -289,7 +298,13 @@ function next(fromEnded = false){
   if (fromEnded && S.repeat === 'one') { audio.currentTime = 0; audio.play(); return; }
   if (fromEnded && S.sleepEndOfTrack) { S.sleepEndOfTrack = false; updateSleepBtn(); audio.pause(); return; }
   let i = S.qi + 1;
+  if (i >= S.queue.length && !S.shuffle) {
+    // Si la cola se acabó, seguir con las demás canciones de la biblioteca
+    const all = sortedTracks().map(t => t.id), cur = all.indexOf(currentId);
+    if (cur > -1 && cur + 1 < all.length) { S.queue = all; S.contextIds = all.slice(); return playIndex(cur + 1); }
+  }
   if (i >= S.queue.length) {
+    if (S.queue.length <= 1 && !fromEnded) { const all = sortedTracks().map(t => t.id); if (all.length > 1) { S.queue = all; S.contextIds = all.slice(); return playIndex(0); } }
     if (S.repeat === 'all' || !fromEnded) {
       if (S.shuffle) { S.queue = shuffleArr(S.contextIds.slice()); }
       i = 0;
@@ -928,7 +943,11 @@ function closePlayer(){ $('#player').classList.remove('open'); }
       S.queue = last.queue.filter(byId); S.contextIds = (last.ctx || last.queue).filter(byId);
       const cur = last.queue[last.qi];
       S.qi = Math.max(0, S.queue.indexOf(cur));
-      if (S.queue.length) playIndex(S.qi, false);
+      if (S.queue.length) {
+        const resumeAt = last.id === S.queue[S.qi] ? (last.t || 0) : 0;
+        await playIndex(S.qi, false);
+        if (resumeAt > 0) audio.addEventListener('loadedmetadata', () => { try { audio.currentTime = resumeAt; syncTime(); } catch {} }, {once:true});
+      }
     }
   } catch {}
   render();
