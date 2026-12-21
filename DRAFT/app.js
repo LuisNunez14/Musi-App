@@ -224,7 +224,7 @@ async function importFiles(files, opts = {}){
       $('#impBar') && ($('#impBar').style.width = (n/files.length*100) + '%');
     }
   }
-  if (newIds.length && S.queue.length) { S.queue.push(...newIds); S.contextIds.push(...newIds); saveLast(); }
+  if (newIds.length && S.queue.length) { S.queue.push(...newIds); S.contextIds.push(...newIds); saveLast(); prepareNext(); }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
   render();
   const msg = `${added} nueva${added === 1 ? '' : 's'}` + (skipped ? ` · ${skipped} ya estaba${skipped === 1 ? '' : 'n'}` : '') + (failed ? ` · ${failed} con error` : '');
@@ -270,16 +270,43 @@ async function playIndex(i, autoplay = true){
   const id = S.queue[i];
   const t = byId(id);
   if (!t) { S.queue.splice(i,1); return playIndex(Math.min(i, S.queue.length-1), autoplay); }
-  const rec = await DB.get('audio', id);
-  if (!rec) return toast('No se encontró el archivo');
-  if (currentURL) URL.revokeObjectURL(currentURL);
-  currentURL = URL.createObjectURL(rec.blob);
+  let url;
+  if (pre && pre.id === id) { url = pre.url; pre = null; }   // ya preparada: cambia al instante, sin esperar
+  else {
+    const rec = await DB.get('audio', id);
+    if (!rec) return toast('No se encontró el archivo');
+    url = URL.createObjectURL(rec.blob);
+  }
+  if (currentURL && currentURL !== url) URL.revokeObjectURL(currentURL);
+  currentURL = url;
   currentId = id;
   audio.src = currentURL;
   if (autoplay) { try { await audio.play(); } catch (e) { console.warn(e); } }
   saveLast();
   updateNowPlaying();
   highlightPlaying();
+  prepareNext();
+  setupMediaSession(); // iOS a veces olvida los botones al cambiar de canción
+}
+/* Prepara la siguiente canción por adelantado: así, al terminar una canción con la pantalla
+   bloqueada o en otra app, iOS cambia a la próxima de inmediato sin que la app se duerma. */
+let pre = null;
+function upcomingId(){
+  if (S.repeat === 'one') return null;
+  if (S.qi + 1 < S.queue.length) return S.queue[S.qi + 1];
+  const all = sortedTracks().map(t => t.id);
+  if (!all.length) return null;
+  const cur = all.indexOf(currentId);
+  return all[(cur + 1) % all.length];
+}
+async function prepareNext(){
+  const id = upcomingId();
+  if (!id || id === currentId) return;
+  if (pre && pre.id === id) return;
+  const rec = await DB.get('audio', id).catch(() => null);
+  if (!rec) return;
+  if (pre) URL.revokeObjectURL(pre.url);
+  pre = {id, url: URL.createObjectURL(rec.blob)};
 }
 function saveLast(){
   try { localStorage.setItem('last', JSON.stringify({queue:S.queue, qi:S.qi, ctx:S.contextIds, id:currentId, t:Math.floor(audio.currentTime || 0)})); } catch {}
@@ -305,10 +332,9 @@ function next(fromEnded = false){
   }
   if (i >= S.queue.length) {
     if (S.queue.length <= 1 && !fromEnded) { const all = sortedTracks().map(t => t.id); if (all.length > 1) { S.queue = all; S.contextIds = all.slice(); return playIndex(0); } }
-    if (S.repeat === 'all' || !fromEnded) {
-      if (S.shuffle) { S.queue = shuffleArr(S.contextIds.slice()); }
-      i = 0;
-    } else { audio.pause(); audio.currentTime = 0; return; }
+    // Al terminar la última, sigue desde el principio (pasa sola a la próxima)
+    if (S.shuffle) { S.queue = shuffleArr(S.contextIds.slice()); }
+    i = 0;
   }
   playIndex(i);
 }
@@ -370,6 +396,9 @@ function setupMediaSession(){
   h('previoustrack', prev);
   h('nexttrack', () => next());
   h('seekto', e => { if (e.seekTime != null) audio.currentTime = e.seekTime; });
+  // Sin estos, iOS muestra "-10s / +10s" en la pantalla de bloqueo en vez de anterior/siguiente
+  h('seekbackward', null);
+  h('seekforward', null);
 }
 function highlightPlaying(){
   document.querySelectorAll('.track').forEach(el => el.classList.toggle('playing', el.dataset.id === currentId));
