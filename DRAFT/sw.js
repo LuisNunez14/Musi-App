@@ -1,10 +1,10 @@
 /* Service worker: hace que la app funcione sin internet. */
-const VERSION = 'mimusica-v10';
+const VERSION = 'mimusica-v11';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest',
   'logo.png', 'devices.js', 'lib/peerjs.min.js', 'lib/qrcode.js', 'lib/jsQR.js'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL.map(u => new Request(u, {cache:'reload'})))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(
@@ -41,14 +41,14 @@ self.addEventListener('fetch', e => {
 
   // Red primero para la página (para recibir actualizaciones), caché si no hay internet
   if (req.mode === 'navigate') {
-    e.respondWith(fetch(req).then(r => {
+    e.respondWith(fetch(req, {cache:'no-cache'}).then(r => {
       const copy = r.clone(); caches.open(VERSION).then(c => c.put('index.html', copy)); return r;
     }).catch(() => caches.match('index.html')));
     return;
   }
 
   // Red primero (así nunca se mezclan archivos viejos y nuevos); sin internet, usa la copia guardada
-  e.respondWith(fetch(req).then(r => {
+  e.respondWith(fetch(req, {cache:'no-cache'}).then(r => {
     if (r.ok) { const copy = r.clone(); caches.open(VERSION).then(c => c.put(req, copy)); }
     return r;
   }).catch(() => caches.match(req, {ignoreSearch:true})));

@@ -533,7 +533,7 @@ function render(){
           <ul class="list">${sortList(loose).map(trackRow).join('')}</ul>
           <div class="note" style="text-align:center;margin:16px">${S.tracks.length} canciones en total</div>`;
       }
-    } else body = emptyHTML();
+    } else body = emptyHTML() + `<ul class="list"><li class="track folder-row" id="openDevices"><div class="art fic">${I.phone}</div><div class="meta"><div class="txt"><div class="t">Dispositivos</div><div class="a">Escucha la música de tus otros equipos</div></div><span class="chev">${I.chev}</span></div></li></ul>`;
     v.innerHTML = installTip() + body;
   }
   else if (S.tab === 'playlists' && S.openPl) {
