@@ -33,7 +33,8 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!hadSW) return;
     const last = +sessionStorage.getItem('swReload') || 0;
-    if (Date.now() - last > 30000) { sessionStorage.setItem('swReload', Date.now()); location.reload(); }
+    const go = () => { if (window.__importing) return setTimeout(go, 2000); if (Date.now() - last > 30000) { sessionStorage.setItem('swReload', Date.now()); location.reload(); } };
+    go();
   });
   navigator.serviceWorker.getRegistration().then(g => g && g.update()).catch(() => {});
 }
