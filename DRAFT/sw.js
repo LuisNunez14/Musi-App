@@ -1,5 +1,5 @@
 /* Service worker: hace que la app funcione sin internet. */
-const VERSION = 'mimusica-v7';
+const VERSION = 'mimusica-v8';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest',
   'logo.png'];
 

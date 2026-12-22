@@ -180,7 +180,8 @@ async function folderByName(name){
   return f;
 }
 async function importFiles(files, opts = {}){
-  files = [...files].filter(f => f.type.startsWith('audio/') || /\.(mp3|m4a|aac|wav|ogg|flac)$/i.test(f.name));
+  // Audio y también videos MP4/MOV (se reproduce solo su sonido)
+  files = [...files].filter(f => f.type.startsWith('audio/') || /^video\/(mp4|quicktime|x-m4v)$/.test(f.type) || /\.(mp3|m4a|m4b|aac|wav|ogg|flac|mp4|m4v|mov)$/i.test(f.name));
   if (!files.length) return toast('No se encontraron archivos de audio');
   files.sort((a,b) => coll.compare(a.webkitRelativePath || a.name, b.webkitRelativePath || b.name));
   const box = document.createElement('div');
