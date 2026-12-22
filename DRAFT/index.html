@@ -16,7 +16,9 @@
 <script>
 /* Si llega una versión nueva de la app, recargar una vez para no mezclar archivos viejos y nuevos */
 if ('serviceWorker' in navigator) {
+  const hadSW = !!navigator.serviceWorker.controller; // primera visita: no recargar
   navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadSW) return;
     const last = +sessionStorage.getItem('swReload') || 0;
     if (Date.now() - last > 30000) { sessionStorage.setItem('swReload', Date.now()); location.reload(); }
   });
