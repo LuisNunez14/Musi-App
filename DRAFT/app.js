@@ -100,7 +100,7 @@ async function readTags(file){
     const dec = (b, enc) => {
       try {
         if (enc === 0) return new TextDecoder('latin1').decode(b);
-        if (enc === 1) return new TextDecoder('utf-16').decode(b);
+        if (enc === 1) return new TextDecoder(b[0] === 0xFE && b[1] === 0xFF ? 'utf-16be' : 'utf-16le').decode(b);
         if (enc === 2) return new TextDecoder('utf-16be').decode(b);
         return new TextDecoder('utf-8').decode(b);
       } catch { return ''; }
@@ -166,6 +166,8 @@ async function shrinkCover(blob){
 /* ---------- Importar / Actualizar ---------- */
 // Une las canciones nuevas con la biblioteca. Las que ya están se saltan.
 // Si vienen de una carpeta con subcarpetas, las nuevas se ponen en una carpeta con ese nombre.
+const hasText = s => /[\p{L}\p{N}]/u.test(s || '');
+const titleFromName = n => String(n || 'Sin título').replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim() || 'Sin título';
 const normName = s => String(s || '').toLowerCase().replace(/\.[^.]+$/, '').replace(/[_\s]+/g, ' ').trim();
 /* Videos: se usa una imagen del video como portada */
 const isVideo = b => /^video\//.test(b.type || '') || /\.(mp4|m4v|mov)$/i.test(b.name || '');
@@ -230,7 +232,8 @@ async function importFiles(files, opts = {}){
     try {
       if (keys.has(f.size + '|' + normName(f.name))) { skipped++; continue; }
       const tags = await readTags(f);
-      const title = tags.title || f.name.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ');
+      const title = hasText(tags.title) ? tags.title : titleFromName(f.name);
+      if (!hasText(tags.artist)) tags.artist = '';
       if (keys.has(f.size + '|' + normName(title))) { skipped++; continue; }
       // Huella del archivo: reconoce la misma canción aunque tenga otro nombre (y entre tus equipos)
       const fp = await fingerprint(f).catch(() => '');
@@ -490,7 +493,8 @@ function installTip(){
 function render(){
   document.title = appName();
   const v = $('#view'), acts = $('#topActions');
-  document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === S.tab));
+  const tabOn = S.tab === 'devices' ? 'library' : S.tab;
+  document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === tabOn));
   acts.innerHTML = '';
   if (S.tab === 'library' && S.openFolder) {
     const f = S.folders.find(x => x.id === S.openFolder);
@@ -518,7 +522,9 @@ function render(){
         body += `<ul class="list">${list.map(trackRow).join('')}</ul>${!list.length ? '<div class="empty">Sin resultados</div>' : ''}`;
       } else {
         const loose = folderTracks(null).concat(S.tracks.filter(t => t.folderId && !S.folders.some(f => f.id === t.folderId)));
-        body += `<div class="sec-h"><span>Carpetas</span><button id="newFolder">${I.plus}Nueva carpeta</button></div>
+        const heardN = S.remote.length, sharing = localStorage.getItem('devHosting') === '1';
+        body += `<ul class="list" style="margin-top:4px"><li class="track folder-row" id="openDevices"><div class="art fic">${I.phone}</div><div class="meta"><div class="txt"><div class="t">Dispositivos</div><div class="a">${sharing ? 'Compartiendo tu música · ' : ''}${heardN ? heardN + ' escuchada' + (heardN === 1 ? '' : 's') + ' de otros equipos' : 'Escucha la música de tus otros equipos'}</div></div><span class="chev">${I.chev}</span></div></li></ul>
+        <div class="sec-h"><span>Carpetas</span><button id="newFolder">${I.plus}Nueva carpeta</button></div>
           <ul class="list">${sortedFolders().map(f => {
             const c = S.tracks.filter(t => t.folderId === f.id).length;
             return `<li class="track folder-row" data-folder="${f.id}"><div class="art fic">${I.folder}</div><div class="meta"><div class="txt"><div class="t">${esc(f.name)}</div><div class="a">${c} canci${c === 1 ? 'ón' : 'ones'}</div></div><span class="chev">${I.chev}</span></div></li>`;
@@ -922,6 +928,7 @@ document.addEventListener('click', e => {
   if (more) { e.stopPropagation(); return trackMenu(more.dataset.more); }
   if (t.closest('#addBtn') || t.closest('#emptyUpload')) return $('#fileInput').click();
   if (t.closest('#updBtn')) return updateSheet();
+  if (t.closest('#openDevices')) { S.tab = 'devices'; render(); $('#view').scrollTop = 0; return; }
   if (t.closest('#selBtn')) { S.selectMode = !S.selectMode; S.selected.clear(); return render(); }
   if (t.closest('#selAll')) { const ids = visibleIds(); if (S.selected.size) S.selected.clear(); else ids.forEach(i => S.selected.add(i)); return render(); }
   if (t.closest('#selMove')) return S.selected.size && moveToFolderMenu([...S.selected]);
@@ -1019,6 +1026,7 @@ function closePlayer(){ $('#player').classList.remove('open'); }
   await DB.open();
   const allT = await DB.all('tracks');
   S.tracks = allT.filter(t => !t.remote); S.remote = allT.filter(t => t.remote);
+  for (const t of allT) if (!hasText(t.title)) { t.title = titleFromName(t.fname); DB.put('tracks', t); }
   S.playlists = (await DB.all('playlists')).sort((a,b) => a.created - b.created);
   S.folders = await DB.all('folders');
   try {

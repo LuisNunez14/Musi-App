@@ -1,5 +1,5 @@
 /* Service worker: hace que la app funcione sin internet. */
-const VERSION = 'mimusica-v9';
+const VERSION = 'mimusica-v10';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest',
   'logo.png', 'devices.js', 'lib/peerjs.min.js', 'lib/qrcode.js', 'lib/jsQR.js'];
 
@@ -47,12 +47,9 @@ self.addEventListener('fetch', e => {
     return;
   }
 
-  // Caché primero, actualizando en segundo plano
-  e.respondWith(caches.match(req, {ignoreSearch:true}).then(hit => {
-    const net = fetch(req).then(r => {
-      if (r.ok) { const copy = r.clone(); caches.open(VERSION).then(c => c.put(req, copy)); }
-      return r;
-    }).catch(() => hit);
-    return hit || net;
-  }));
+  // Red primero (así nunca se mezclan archivos viejos y nuevos); sin internet, usa la copia guardada
+  e.respondWith(fetch(req).then(r => {
+    if (r.ok) { const copy = r.clone(); caches.open(VERSION).then(c => c.put(req, copy)); }
+    return r;
+  }).catch(() => caches.match(req, {ignoreSearch:true})));
 });

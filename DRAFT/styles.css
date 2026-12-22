@@ -2,7 +2,7 @@
   --bg:#111114; --bg2:#1b1b20; --bg3:#26262d; --line:#2e2e36;
   --text:#f4f4f6; --muted:#9a9aa6; --accent:#ff4d6d;
   --safe-t:env(safe-area-inset-top); --safe-b:env(safe-area-inset-bottom);
-  --tab-h:56px; --mini-h:62px;
+  --tab-h:56px; --mini-h:62px; --tab-pad:max(6px, calc(env(safe-area-inset-bottom) - 14px));
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
@@ -85,13 +85,13 @@ input,textarea{font:inherit;-webkit-user-select:text;user-select:text}
 .note b{color:var(--text)}
 
 /* tab bar */
-.tabbar{position:fixed;left:0;right:0;bottom:0;height:calc(var(--tab-h) + var(--safe-b));padding-bottom:var(--safe-b);display:flex;background:rgba(22,22,26,.92);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border-top:1px solid var(--line);z-index:20}
+.tabbar{position:fixed;left:0;right:0;bottom:0;height:calc(var(--tab-h) + var(--tab-pad));padding-bottom:var(--tab-pad);display:flex;background:rgba(22,22,26,.92);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border-top:1px solid var(--line);z-index:20}
 .tabbar button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:10.5px;color:var(--muted);font-weight:500}
 .tabbar button.active{color:var(--accent)}
 .tabbar .ti svg{width:24px;height:24px}
 
 /* mini */
-.mini{position:fixed;left:8px;right:8px;bottom:calc(var(--tab-h) + var(--safe-b) + 6px);height:var(--mini-h);background:rgba(40,40,48,.96);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border-radius:14px;z-index:19;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,.45)}
+.mini{position:fixed;left:8px;right:8px;bottom:calc(var(--tab-h) + var(--tab-pad) + 6px);height:var(--mini-h);background:rgba(40,40,48,.96);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border-radius:14px;z-index:19;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,.45)}
 .mini-progress{height:2px;background:rgba(255,255,255,.1)}
 .mini-progress div{height:100%;width:0;background:var(--accent)}
 .mini-body{display:flex;align-items:center;gap:10px;padding:8px 8px 8px 9px;height:calc(100% - 2px)}
@@ -170,7 +170,7 @@ input,textarea{font:inherit;-webkit-user-select:text;user-select:text}
 .selchk{width:26px;height:26px;border-radius:50%;border:2px solid var(--muted);display:flex;align-items:center;justify-content:center;color:transparent;flex-shrink:0;margin-right:4px}
 .selchk svg{width:16px;height:16px}
 .selchk.on{background:var(--accent);border-color:var(--accent);color:#fff}
-.selbar{position:fixed;left:8px;right:8px;bottom:calc(var(--tab-h) + var(--safe-b) + 6px);height:var(--mini-h);background:rgba(40,40,48,.98);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border-radius:14px;z-index:21;display:flex;align-items:center;gap:6px;padding:0 8px;box-shadow:0 8px 30px rgba(0,0,0,.45)}
+.selbar{position:fixed;left:8px;right:8px;bottom:calc(var(--tab-h) + var(--tab-pad) + 6px);height:var(--mini-h);background:rgba(40,40,48,.98);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border-radius:14px;z-index:21;display:flex;align-items:center;gap:6px;padding:0 8px;box-shadow:0 8px 30px rgba(0,0,0,.45)}
 .selbar button{display:flex;align-items:center;gap:6px;padding:10px 12px;border-radius:10px;font-weight:600;font-size:14px;color:var(--accent)}
 .selbar button:first-child{flex:1;color:var(--text);justify-content:flex-start}
 .selbar button svg{width:18px;height:18px}
