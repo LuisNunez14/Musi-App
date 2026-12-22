@@ -327,14 +327,15 @@ function renderDevices(){
   $('#viewTitle').textContent = 'Dispositivos';
   $('#topActions').innerHTML = '';
   const v = $('#view');
-  if (!window.Peer) { v.innerHTML = `<div class="empty">Para conectar dispositivos, abre la app una vez con internet.</div>`; return; }
+  const backHTML = `<button class="back" id="devHome">${I.back}Biblioteca</button>`;
+  if (!window.Peer) { v.innerHTML = backHTML + `<div class="empty">Para conectar dispositivos, abre la app una vez con internet.</div>`; return; }
   if (DEV.browse && DEV.client) return renderRemoteLib(v);
   const hosting = isHosting(), code = myCode();
   const online = DEV.peerState === 'on';
   const conns = [...DEV.hostConns.values()];
   const saved = savedDevices();
   const heard = S.remote.slice().sort((a, b) => b.added - a.added);
-  v.innerHTML = `
+  v.innerHTML = backHTML + `
   <div class="group"><h3>Este dispositivo</h3><div class="card">
     <div class="item"><span class="lbl">Nombre</span><input type="text" id="devNameIn" maxlength="30" value="${esc(devName())}"></div>
     <div class="item"><span class="lbl">Compartir mi música<div class="note" style="margin:2px 0 0">Otros equipos tuyos pueden escuchar tus canciones</div></span>
@@ -440,6 +441,7 @@ document.addEventListener('click', e => {
   }
   const lo = t.closest('[data-logout]'); if (lo) return logoutDevice(lo.dataset.logout);
   if (t.closest('#devBack')) { DEV.browse = false; return render(); }
+  if (t.closest('#devHome')) { S.tab = 'library'; return render(); }
   if (t.closest('#devRetry')) return connectTo(DEV.client.code, DEV.client.name);
   if (t.closest('#devLogout')) return DEV.client && logoutDevice(DEV.client.code);
   const rm = t.closest('[data-rmenu]'); if (rm) { e.stopPropagation(); return remoteMenu(rm.dataset.rmenu); }

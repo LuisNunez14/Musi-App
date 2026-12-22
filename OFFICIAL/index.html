@@ -13,6 +13,18 @@
 <link rel="apple-touch-icon" href="logo.png">
 <link rel="icon" href="logo.png">
 <link rel="stylesheet" href="styles.css">
+<script>
+/* Si llega una versión nueva de la app, recargar una vez para no mezclar archivos viejos y nuevos */
+if ('serviceWorker' in navigator) {
+  const hadSW = !!navigator.serviceWorker.controller; // primera visita: no recargar
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadSW) return;
+    const last = +sessionStorage.getItem('swReload') || 0;
+    if (Date.now() - last > 30000) { sessionStorage.setItem('swReload', Date.now()); location.reload(); }
+  });
+  navigator.serviceWorker.getRegistration().then(g => g && g.update()).catch(() => {});
+}
+</script>
 </head>
 <body>
 <div id="app">
@@ -40,7 +52,6 @@
   <nav class="tabbar">
     <button data-tab="library" class="active"><span class="ti" data-icon="music"></span>Biblioteca</button>
     <button data-tab="playlists"><span class="ti" data-icon="list"></span>Playlists</button>
-    <button data-tab="devices"><span class="ti" data-icon="phone"></span>Dispositivos</button>
     <button data-tab="settings"><span class="ti" data-icon="gear"></span>Ajustes</button>
   </nav>
 </div>
