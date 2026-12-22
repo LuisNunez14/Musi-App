@@ -60,10 +60,33 @@ const DB = {
     });
   },
   all(store){ return this.tx(store, 'readonly', s => s.getAll()); },
-  get(store, id){ return this.tx(store, 'readonly', s => s.get(id)); },
+  async get(store, id){
+    const rec = await this.tx(store, 'readonly', s => s.get(id));
+    // Canciones guardadas en pedazos: se unen (los pedazos están en disco, no en memoria)
+    if (store === 'audio' && rec && rec.parts) {
+      const parts = [];
+      for (let i = 0; i < rec.parts; i++) parts.push((await this.tx('audio', 'readonly', s => s.get(id + '#' + i))).blob);
+      return {id, blob: new Blob(parts, {type: rec.type || ''})};
+    }
+    return rec;
+  },
   put(store, v){ return this.tx(store, 'readwrite', s => s.put(v)); },
-  del(store, id){ return this.tx(store, 'readwrite', s => s.delete(id)); },
+  async del(store, id){
+    if (store === 'audio') { const rec = await this.tx('audio', 'readonly', s => s.get(id)).catch(() => null); if (rec && rec.parts) for (let i = 0; i < rec.parts; i++) await this.tx('audio', 'readwrite', s => s.delete(id + '#' + i)); }
+    return this.tx(store, 'readwrite', s => s.delete(id));
+  },
 };
+// Guardar una canción. Primero el archivo tal cual; si el iPhone falla (pasa al subir muchas a la vez),
+// se copia en pedazos de 4 MB para no llenar la memoria.
+async function saveAudio(id, file){
+  try { await DB.put('audio', {id, blob: file}); return; } catch (e) { if (e && e.name === 'QuotaExceededError') throw e; console.warn('guardado directo falló, en pedazos', e); }
+  const CH = 4 * 1024 * 1024, n = Math.max(1, Math.ceil(file.size / CH));
+  for (let i = 0; i < n; i++) {
+    const ab = await file.slice(i * CH, Math.min(file.size, (i + 1) * CH)).arrayBuffer();
+    await DB.put('audio', {id: id + '#' + i, blob: new Blob([ab], {type: file.type})});
+  }
+  await DB.put('audio', {id, parts: n, type: file.type});
+}
 
 /* ---------- Estado ---------- */
 const S = {
@@ -226,18 +249,21 @@ async function importFiles(files, opts = {}){
   box.innerHTML = `<div id="impTxt">${opts.update ? 'Actualizando' : 'Importando'}…</div><div class="b"><div id="impBar"></div></div>`;
   $('#view').prepend(box);
   const keys = libraryKeys(), newIds = [];
-  let n = 0, added = 0, skipped = 0, failed = 0;
+  let n = 0, added = 0, skipped = 0, failed = 0; const failedNames = [];
+  window.__importing = true; // no recargar la app a mitad de una subida
+  let wake = null; try { wake = await navigator.wakeLock?.request('screen'); } catch {}
   for (const f of files) {
     $('#impTxt') && ($('#impTxt').textContent = `${opts.update ? 'Revisando' : 'Importando'} ${n+1} de ${files.length}: ${f.name}`);
-    try {
-      if (keys.has(f.size + '|' + normName(f.name))) { skipped++; continue; }
+    for (let attempt = 0; attempt < 2; attempt++) try {
+      if (attempt) await new Promise(r => setTimeout(r, 400));
+      if (keys.has(f.size + '|' + normName(f.name))) { skipped++; break; }
       const tags = await readTags(f);
       const title = hasText(tags.title) ? tags.title : titleFromName(f.name);
       if (!hasText(tags.artist)) tags.artist = '';
-      if (keys.has(f.size + '|' + normName(title))) { skipped++; continue; }
+      if (keys.has(f.size + '|' + normName(title))) { skipped++; break; }
       // Huella del archivo: reconoce la misma canción aunque tenga otro nombre (y entre tus equipos)
       const fp = await fingerprint(f).catch(() => '');
-      if (fp && S.tracks.some(x => x.fp === fp)) { skipped++; continue; }
+      if (fp && S.tracks.some(x => x.fp === fp)) { skipped++; break; }
       // Carpeta según la subcarpeta de origen (ej. "Musica/Reggaeton/cancion.mp3" → "Reggaeton")
       let folderId = opts.folderId || null;
       const parts = (f.webkitRelativePath || '').split('/');
@@ -254,24 +280,27 @@ async function importFiles(files, opts = {}){
         duration: 0, // se calcula al reproducirla
         added: Date.now(), size: blob.size, folderId,
       };
-      await DB.put('audio', {id, blob});
+      await saveAudio(id, blob);
       await DB.put('tracks', t);
       S.tracks.push(t); newIds.push(id);
       keys.add(t.size + '|' + normName(f.name)); keys.add(t.size + '|' + normName(title));
-      added++;
+      added++; break;
     } catch (e) {
-      console.error(e); failed++;
-      toast('Error con ' + f.name + (e && e.name === 'QuotaExceededError' ? ': sin espacio' : ''));
-    } finally {
-      n++;
-      $('#impBar') && ($('#impBar').style.width = (n/files.length*100) + '%');
+      console.error(e);
+      if (attempt === 1 || (e && e.name === 'QuotaExceededError')) { failed++; failedNames.push(f.name + (e && e.name === 'QuotaExceededError' ? ' (sin espacio)' : '')); break; }
     }
+    n++;
+    $('#impBar') && ($('#impBar').style.width = (n/files.length*100) + '%');
+    if (n % 5 === 0) await new Promise(r => setTimeout(r, 50)); // respiro para que el iPhone no se trabe
   }
+  window.__importing = false;
+  if (wake) wake.release().catch(() => {});
   if (newIds.length && S.queue.length) { S.queue.push(...newIds); S.contextIds.push(...newIds); saveLast(); prepareNext(); }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
   render();
   const msg = `${added} nueva${added === 1 ? '' : 's'}` + (skipped ? ` · ${skipped} ya estaba${skipped === 1 ? '' : 'n'}` : '') + (failed ? ` · ${failed} con error` : '');
-  if (opts.update) sheet(`<h4>Biblioteca actualizada</h4><div class="sub">${msg}</div><div class="bar"><button class="btn accent" id="updOk">Listo</button></div>`, s => s.querySelector('#updOk').onclick = closeSheet);
+  if (failed) sheet(`<h4>${added} canciones añadidas</h4><div class="sub">${msg}</div><div class="note">No se pudieron añadir:<br>${failedNames.map(esc).join('<br>')}<br><br>Vuelve a elegirlas todas: las que ya están se saltan solas.</div><div class="bar"><button class="btn accent" id="updOk">Listo</button></div>`, s => s.querySelector('#updOk').onclick = closeSheet);
+  else if (opts.update) sheet(`<h4>Biblioteca actualizada</h4><div class="sub">${msg}</div><div class="bar"><button class="btn accent" id="updOk">Listo</button></div>`, s => s.querySelector('#updOk').onclick = closeSheet);
   else toast(msg);
 }
 function updateSheet(){
