@@ -26,6 +26,7 @@ const I = {
   refresh:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"/><path d="M21 3v5h-5"/></svg>',
   check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg>',
   chev:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>',
+  phone:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="2" y="4" width="13" height="10" rx="1.5"/><path d="M5 18h7"/><rect x="16" y="8" width="6" height="12" rx="1.5"/></svg>',
   image:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg>',
 };
 const $ = s => document.querySelector(s);
@@ -66,7 +67,7 @@ const DB = {
 
 /* ---------- Estado ---------- */
 const S = {
-  tracks:[], playlists:[], folders:[],
+  tracks:[], remote:[], playlists:[], folders:[],
   tab:'library', openPl:null, openFolder:null, query:'',
   sort: localStorage.getItem('sort') || 'az', // az | artist | recent
   selectMode:false, selected:new Set(),
@@ -85,7 +86,7 @@ function artHTML(t, cls='art'){
   const u = coverURL(t);
   return u ? `<div class="${cls}" style="background-image:url('${u}')"></div>` : `<div class="${cls}">${I.music}</div>`;
 }
-const byId = id => S.tracks.find(t => t.id === id);
+const byId = id => S.tracks.find(t => t.id === id) || S.remote.find(t => t.id === id);
 
 /* ---------- Lector de etiquetas ID3 (título, artista, portada) ---------- */
 async function readTags(file){
@@ -166,6 +167,40 @@ async function shrinkCover(blob){
 // Une las canciones nuevas con la biblioteca. Las que ya están se saltan.
 // Si vienen de una carpeta con subcarpetas, las nuevas se ponen en una carpeta con ese nombre.
 const normName = s => String(s || '').toLowerCase().replace(/\.[^.]+$/, '').replace(/[_\s]+/g, ' ').trim();
+/* Videos: se usa una imagen del video como portada */
+const isVideo = b => /^video\//.test(b.type || '') || /\.(mp4|m4v|mov)$/i.test(b.name || '');
+function videoFrame(blob){
+  return new Promise(res => {
+    const v = document.createElement('video'), u = URL.createObjectURL(blob);
+    let done = false;
+    const fin = r => { if (done) return; done = true; URL.revokeObjectURL(u); v.removeAttribute('src'); v.load(); res(r); };
+    v.muted = true; v.playsInline = true; v.preload = 'auto';
+    v.onloadedmetadata = () => { try { v.currentTime = Math.min(5, (v.duration || 2) * 0.1); } catch { fin(null); } };
+    v.onseeked = () => {
+      try {
+        if (!v.videoWidth) return fin(null);
+        const sc = Math.min(1, 600 / Math.max(v.videoWidth, v.videoHeight));
+        const c = document.createElement('canvas'); c.width = Math.round(v.videoWidth * sc); c.height = Math.round(v.videoHeight * sc);
+        c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+        c.toBlob(b => fin(b), 'image/jpeg', .85);
+      } catch { fin(null); }
+    };
+    v.onerror = () => fin(null);
+    setTimeout(() => fin(null), 8000);
+    v.src = u;
+  });
+}
+async function backfillVideoCovers(){
+  for (const t of S.tracks.concat(S.remote)) {
+    if (t.cover || t.noFrame) continue;
+    const rec = await DB.get('audio', t.id).catch(() => null);
+    if (!rec || !(isVideo(rec.blob) || /\.(mp4|m4v|mov)$/i.test(t.fname || ''))) continue;
+    const c = await videoFrame(rec.blob);
+    if (c) t.cover = c; else t.noFrame = true;
+    await DB.put('tracks', t);
+    if (c) { render(); if (t.id === currentId) updateNowPlaying(); }
+  }
+}
 function libraryKeys(){
   const k = new Set();
   for (const t of S.tracks) {
@@ -197,6 +232,9 @@ async function importFiles(files, opts = {}){
       const tags = await readTags(f);
       const title = tags.title || f.name.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ');
       if (keys.has(f.size + '|' + normName(title))) { skipped++; continue; }
+      // Huella del archivo: reconoce la misma canción aunque tenga otro nombre (y entre tus equipos)
+      const fp = await fingerprint(f).catch(() => '');
+      if (fp && S.tracks.some(x => x.fp === fp)) { skipped++; continue; }
       // Carpeta según la subcarpeta de origen (ej. "Musica/Reggaeton/cancion.mp3" → "Reggaeton")
       let folderId = opts.folderId || null;
       const parts = (f.webkitRelativePath || '').split('/');
@@ -208,7 +246,8 @@ async function importFiles(files, opts = {}){
         id, title, origTitle: title, fname: f.name,
         artist: tags.artist || 'Artista desconocido',
         album: tags.album || '',
-        cover: tags.cover ? await shrinkCover(tags.cover) : null,
+        cover: tags.cover ? await shrinkCover(tags.cover) : (isVideo(f) ? await videoFrame(f) : null),
+        fp,
         duration: 0, // se calcula al reproducirla
         added: Date.now(), size: blob.size, folderId,
       };
@@ -511,6 +550,7 @@ function render(){
       return `<div class="pl-card" data-pl="${p.id}">${artHTML(tr.find(t => t.cover) || tr[0])}<div class="n">${esc(p.name)}</div><div class="c">${tr.length} canciones</div></div>`;
     }).join('')}</div>` : `<div class="empty"><div class="big-ic">${I.list}</div><h2>Sin playlists</h2>Crea una playlist y añade tus canciones favoritas.<br><button id="newPl2">Crear playlist</button></div>`;
   }
+  else if (S.tab === 'devices') renderDevices();
   else if (S.tab === 'settings') renderSettings();
   renderSelBar();
   highlightPlaying();
@@ -917,7 +957,7 @@ document.addEventListener('click', e => {
   if (t.closest('#wipe')) return confirmSheet('¿Borrar toda la música?', 'Se borran todas las canciones y playlists de este teléfono.', 'Borrar todo', async () => {
     audio.pause(); audio.removeAttribute('src'); currentId = null;
     for (const s of ['tracks','audio','playlists','folders']) await DB.tx(s, 'readwrite', st => st.clear());
-    S.tracks = []; S.playlists = []; S.folders = []; S.queue = []; S.qi = -1; updateNowPlaying(); render(); toast('Todo borrado');
+    S.tracks = []; S.remote = []; S.playlists = []; S.folders = []; S.queue = []; S.qi = -1; updateNowPlaying(); render(); toast('Todo borrado');
   });
   const row = t.closest('#view .track[data-id]');
   if (row) {
@@ -977,7 +1017,8 @@ function closePlayer(){ $('#player').classList.remove('open'); }
     try { await navigator.serviceWorker.register('sw.js'); } catch (e) { console.warn('SW', e); }
   }
   await DB.open();
-  S.tracks = await DB.all('tracks');
+  const allT = await DB.all('tracks');
+  S.tracks = allT.filter(t => !t.remote); S.remote = allT.filter(t => t.remote);
   S.playlists = (await DB.all('playlists')).sort((a,b) => a.created - b.created);
   S.folders = await DB.all('folders');
   try {
@@ -995,4 +1036,6 @@ function closePlayer(){ $('#player').classList.remove('open'); }
   } catch {}
   render();
   applyBranding();
+  if (typeof devicesInit === 'function') devicesInit();
+  setTimeout(backfillVideoCovers, 2000);
 })();
