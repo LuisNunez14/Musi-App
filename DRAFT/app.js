@@ -1007,8 +1007,10 @@ const seek = $('#seek');
 seek.addEventListener('input', () => { seeking = true; const d = audio.duration || 0; $('#tCur').textContent = fmt(seek.value/1000*d); seek.style.setProperty('--p', seek.value/10 + '%'); });
 seek.addEventListener('change', () => { const d = audio.duration || 0; if (d) audio.currentTime = seek.value/1000*d; seeking = false; });
 
-function openPlayer(){ if (currentId) $('#player').classList.add('open'); }
-function closePlayer(){ $('#player').classList.remove('open'); }
+function applySleepMode(){ const on = localStorage.getItem('sleepMode') === '1'; $('#player').classList.toggle('sleep', on); document.documentElement.classList.toggle('sleepon', on && $('#player').classList.contains('open')); $('#btnSleepMode').classList.toggle('on', on); document.querySelector('meta[name=theme-color]')?.setAttribute('content', on && $('#player').classList.contains('open') ? '#000000' : '#111114'); }
+$('#btnSleepMode').onclick = e => { e.stopPropagation(); localStorage.setItem('sleepMode', localStorage.getItem('sleepMode') === '1' ? '0' : '1'); applySleepMode(); toast(localStorage.getItem('sleepMode') === '1' ? 'Modo dormir activado' : 'Modo dormir apagado'); };
+function openPlayer(){ if (currentId) { $('#player').classList.add('open'); applySleepMode(); } }
+function closePlayer(){ $('#player').classList.remove('open'); applySleepMode(); }
 // Deslizar hacia abajo para cerrar el reproductor
 (() => {
   let y0 = null; const p = $('#player');
