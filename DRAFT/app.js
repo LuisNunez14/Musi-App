@@ -251,7 +251,7 @@ const audio = $('#audio');
 let currentURL = null, currentId = null;
 
 function setQueue(ids, startId){
-  S.contextIds = ids.slice();
+  S.contextIds = ids.slice(); S.nextRound = null;
   if (S.shuffle) {
     const rest = ids.filter(i => i !== startId);
     shuffleArr(rest);
@@ -294,6 +294,11 @@ let pre = null;
 function upcomingId(){
   if (S.repeat === 'one') return null;
   if (S.qi + 1 < S.queue.length) return S.queue[S.qi + 1];
+  if (S.queue.length > 1) { // la lista vuelve a empezar
+    if (!S.shuffle) return S.queue[0];
+    if (!S.nextRound) { S.nextRound = shuffleArr(S.contextIds.slice()); if (S.nextRound[0] === currentId && S.nextRound.length > 1) S.nextRound.push(S.nextRound.shift()); }
+    return S.nextRound[0];
+  }
   const all = sortedTracks().map(t => t.id);
   if (!all.length) return null;
   const cur = all.indexOf(currentId);
@@ -325,15 +330,14 @@ function next(fromEnded = false){
   if (fromEnded && S.repeat === 'one') { audio.currentTime = 0; audio.play(); return; }
   if (fromEnded && S.sleepEndOfTrack) { S.sleepEndOfTrack = false; updateSleepBtn(); audio.pause(); return; }
   let i = S.qi + 1;
-  if (i >= S.queue.length && !S.shuffle) {
-    // Si la cola se acabó, seguir con las demás canciones de la biblioteca
+  if (i >= S.queue.length && S.queue.length <= 1) {
+    // Una sola canción en la cola: seguir con las demás de la biblioteca
     const all = sortedTracks().map(t => t.id), cur = all.indexOf(currentId);
-    if (cur > -1 && cur + 1 < all.length) { S.queue = all; S.contextIds = all.slice(); return playIndex(cur + 1); }
+    if (all.length > 1) { S.queue = all; S.contextIds = all.slice(); return playIndex((cur + 1) % all.length); }
   }
   if (i >= S.queue.length) {
-    if (S.queue.length <= 1 && !fromEnded) { const all = sortedTracks().map(t => t.id); if (all.length > 1) { S.queue = all; S.contextIds = all.slice(); return playIndex(0); } }
     // Al terminar la última, sigue desde el principio (pasa sola a la próxima)
-    if (S.shuffle) { S.queue = shuffleArr(S.contextIds.slice()); }
+    if (S.shuffle) { S.queue = S.nextRound || shuffleArr(S.contextIds.slice()); S.nextRound = null; }
     i = 0;
   }
   playIndex(i);
