@@ -40,6 +40,7 @@
   <nav class="tabbar">
     <button data-tab="library" class="active"><span class="ti" data-icon="music"></span>Biblioteca</button>
     <button data-tab="playlists"><span class="ti" data-icon="list"></span>Playlists</button>
+    <button data-tab="devices"><span class="ti" data-icon="phone"></span>Dispositivos</button>
     <button data-tab="settings"><span class="ti" data-icon="gear"></span>Ajustes</button>
   </nav>
 </div>
@@ -65,6 +66,10 @@
       <button class="icon-btn big" id="btnNext" aria-label="Siguiente"></button>
       <button class="icon-btn small" id="btnRepeat" aria-label="Repetir"></button>
     </div>
+    <div class="skiprow">
+      <button class="pill" id="btnBack10" aria-label="Atrás 10 segundos">↺ 10 s</button>
+      <button class="pill" id="btnFwd10" aria-label="Adelante 10 segundos">10 s ↻</button>
+    </div>
     <div class="player-extra">
       <button class="pill" id="btnQueue">Cola</button>
       <button class="pill" id="btnSleep">Temporizador</button>
@@ -79,13 +84,16 @@
 </div>
 <div id="toast" class="toast"></div>
 
-<input type="file" id="fileInput" accept="audio/*,.mp3,.m4a,.aac,.wav" multiple hidden>
+<input type="file" id="fileInput" accept="audio/*,video/mp4,video/quicktime,.mp3,.m4a,.aac,.wav,.mp4,.m4v,.mov" multiple hidden>
 <input type="file" id="iconInput" accept="image/*" hidden>
 <input type="file" id="dirInput" webkitdirectory directory multiple hidden>
-<input type="file" id="updInput" accept="audio/*,.mp3,.m4a,.aac,.wav" multiple hidden>
+<input type="file" id="updInput" accept="audio/*,video/mp4,video/quicktime,.mp3,.m4a,.aac,.wav,.mp4,.m4v,.mov" multiple hidden>
 
 <audio id="audio" preload="auto" playsinline></audio>
 
+<script src="lib/peerjs.min.js"></script>
+<script src="lib/qrcode.js"></script>
 <script src="app.js"></script>
+<script src="devices.js"></script>
 </body>
 </html>

@@ -1,7 +1,7 @@
 /* Service worker: hace que la app funcione sin internet. */
-const VERSION = 'mimusica-v3';
+const VERSION = 'mimusica-v9';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest',
-  'logo.png'];
+  'logo.png', 'devices.js', 'lib/peerjs.min.js', 'lib/qrcode.js', 'lib/jsQR.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
