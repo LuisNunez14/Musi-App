@@ -675,11 +675,12 @@ async function applyBranding(){
   try {
     const cache = await caches.open('mimusica-custom');
     const base = await (await fetch('manifest.webmanifest?orig=1', {cache:'no-store'})).json().catch(() => ({}));
-    const m = Object.assign(base, {name, short_name:name});
+    const m = Object.assign(base, {id:'./', name, short_name:name});
     if (icon) {
       const png = await (await fetch(icon)).blob();
       await cache.put('custom-icon.png', new Response(png, {headers:{'Content-Type':'image/png'}}));
-      m.icons = [{src:'custom-icon.png', sizes:'512x512', type:'image/png'}];
+      // Edge/Chrome descargan el ícono sin pasar por el service worker: va incrustado en el manifest
+      m.icons = [{src:icon, sizes:'512x512', type:'image/png', purpose:'any'}, {src:icon, sizes:'192x192', type:'image/png', purpose:'any'}];
     } else await cache.delete('custom-icon.png');
     await cache.put('manifest.webmanifest', new Response(JSON.stringify(m), {headers:{'Content-Type':'application/manifest+json'}}));
     const link = document.querySelector('link[rel="manifest"]');
