@@ -104,11 +104,26 @@ input,textarea{font:inherit;-webkit-user-select:text;user-select:text}
 .icon-btn:active{background:rgba(255,255,255,.08)}
 
 /* full player */
-.player{position:fixed;inset:0;z-index:40;transform:translateY(100%);transition:transform .35s cubic-bezier(.2,.8,.2,1);background:#000;overflow:hidden}
+.player{position:fixed;top:0;left:0;right:0;bottom:0;height:100lvh;z-index:40;transform:translateY(100%);transition:transform .35s cubic-bezier(.2,.8,.2,1);background:#000;overflow:hidden}
 .player.open{transform:none}
 .player-bg{position:absolute;inset:-60px;background:#333 center/cover;filter:blur(60px) saturate(1.4) brightness(.55);transform:scale(1.2)}
 .player-inner{position:relative;height:100%;display:flex;flex-direction:column;padding:calc(var(--safe-t) + 6px) 28px calc(var(--safe-b) + 20px)}
 .grabber{align-self:center;padding:10px 40px 18px}
+.sleepmode{position:absolute;top:calc(var(--safe-t) + 6px);right:18px;display:flex;align-items:center;gap:6px;padding:7px 12px;border-radius:999px;background:rgba(255,255,255,.14);font-size:13px;font-weight:600;color:rgba(255,255,255,.85)}
+.sleepmode svg{width:16px;height:16px}
+/* Modo dormir: todo oscuro y suave */
+.player.sleep{background:#000}
+.player.sleep .player-bg{display:none}
+.player.sleep .player-art{opacity:.35;box-shadow:none}
+.player.sleep .player-title{color:#9a9aa2}
+.player.sleep .player-artist,.player.sleep .times{color:#55555c}
+.player.sleep .controls .icon-btn{color:#8a8a92}
+.player.sleep .controls .icon-btn.on{color:#7a3b46}
+.player.sleep .pill,.player.sleep .sleepmode{background:#141416;color:#8a8a92}
+.player.sleep .sleepmode{color:#c9b98a}
+.player.sleep .grabber span{background:#333}
+.player.sleep input[type=range]{opacity:.5}
+html.sleepon,html.sleepon body{background:#000}
 .grabber span{display:block;width:40px;height:5px;border-radius:3px;background:rgba(255,255,255,.45)}
 .player-art{width:100%;max-width:420px;aspect-ratio:1;align-self:center;border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.6);transition:transform .3s}
 .player-art.paused{transform:scale(.86)}
