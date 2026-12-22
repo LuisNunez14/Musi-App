@@ -14,6 +14,19 @@
 <link rel="icon" href="logo.png">
 <link rel="stylesheet" href="styles.css">
 <script>
+/* iPhone (app instalada): a veces la pantalla útil termina antes del borde de abajo y queda una franja negra.
+   Medimos ese hueco y estiramos la app hasta el borde. */
+(function(){
+  const fix = () => {
+    const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+    let gap = 0;
+    if (standalone && innerWidth < innerHeight) gap = Math.max(0, Math.min(80, screen.height - innerHeight));
+    document.documentElement.style.setProperty('--gap', gap + 'px');
+  };
+  fix(); addEventListener('resize', fix); addEventListener('orientationchange', () => setTimeout(fix, 300));
+})();
+</script>
+<script>
 /* Si llega una versión nueva de la app, recargar una vez para no mezclar archivos viejos y nuevos */
 if ('serviceWorker' in navigator) {
   const hadSW = !!navigator.serviceWorker.controller; // primera visita: no recargar

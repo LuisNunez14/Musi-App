@@ -407,12 +407,14 @@ function updateNowPlaying(){
   const artSet = (el) => { el.style.backgroundImage = u ? `url('${u}')` : ''; el.innerHTML = u ? '' : I.music; el.classList.add('art'); };
   artSet($('#miniArt')); artSet($('#playerArt'));
   $('#playerBg').style.backgroundImage = u ? `url('${u}')` : `linear-gradient(135deg, var(--accent), #222)`;
+  if (!u) songArt(t).then(src => { if (currentId !== t.id) return; for (const el of [$('#miniArt'), $('#playerArt')]) { el.style.backgroundImage = `url('${src}')`; el.innerHTML = ''; } $('#playerBg').style.backgroundImage = `url('${src}')`; }).catch(() => {});
   $('#miniTitle').textContent = $('#playerTitle').textContent = t.title;
   $('#miniArtist').textContent = $('#playerArtist').textContent = t.artist;
   if ('mediaSession' in navigator) {
-    const art = u ? [{src:u, sizes:'512x512', type:t.cover.type || 'image/jpeg'}]
-                  : [{src: localStorage.getItem('iconData') || new URL('logo.png', location.href).href, sizes:'512x512', type:'image/png'}];
-    navigator.mediaSession.metadata = new MediaMetadata({title:t.title, artist:t.artist, album:t.album || appName(), artwork:art});
+    const appArt = [{src: localStorage.getItem('iconData') || new URL('logo.png', location.href).href, sizes:'512x512', type:'image/png'}];
+    const setMeta = art => { if (currentId === t.id) navigator.mediaSession.metadata = new MediaMetadata({title:t.title, artist:t.artist, album:t.album || appName(), artwork:art}); };
+    setMeta(displayMode() === 'app' ? appArt : []);
+    if (displayMode() !== 'app') songArt(t).then(src => setMeta([{src, sizes:'512x512', type:'image/jpeg'}])).catch(() => setMeta(appArt));
   }
   syncPlayState();
 }
@@ -640,6 +642,10 @@ async function renderSettings(){
     </div>
     <p class="note">Si no eliges un ícono aquí, la app usa el archivo <b>logo.png</b> de su carpeta: cámbialo por tu logo y vuelve a publicar.<br>El nombre y el ícono se aplican al <b>agregar</b> la app a tu pantalla de inicio. Si ya la tienes instalada y quieres cambiarlos: cámbialos aquí, borra el ícono viejo de la pantalla de inicio (tu música se borra con él) y vuelve a agregarla desde Safari. También puedes cambiar el nombre en la pantalla de "Agregar a inicio".</p>
   </div>
+  <div class="group"><h3>Display</h3><div class="card"><div class="chips" style="padding:12px">
+    <button class="chip${displayMode()==='song'?' on':''}" data-display="song">Imagen de la canción</button>
+    <button class="chip${displayMode()==='app'?' on':''}" data-display="app">Logo de la app</button></div>
+    <div class="item"><div class="txt"><div class="a" style="white-space:normal">Lo que se ve en la pantalla de bloqueo y en notificaciones. Cambia con cada canción. Si una canción no tiene portada, se crea una con su nombre. Para ponerle tu propia imagen: ⋯ → Cambiar portada.</div></div></div></div></div>
   <div class="group"><h3>Pantalla de bloqueo</h3><div class="card"><div class="chips" style="padding:12px">
     <button class="chip${lockMode()==='skip'?' on':''}" data-lock="skip">−10 s / +10 s</button>
     <button class="chip${lockMode()==='track'?' on':''}" data-lock="track">Anterior / Siguiente</button></div></div>
@@ -806,6 +812,39 @@ function editTrack(t){
     };
   });
 }
+// Imagen de la canción para la pantalla de bloqueo (iPhone no muestra enlaces blob:, así que va como data:)
+function displayMode(){ return localStorage.getItem('displayMode') || 'song'; }
+const songArtCache = new Map();
+async function songArt(t){
+  const key = t.id + ':' + (t.cover ? t.cover.size : 'gen') + ':' + t.title;
+  if (songArtCache.has(key)) return songArtCache.get(key);
+  const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d');
+  if (t.cover) {
+    const img = await createImageBitmap(t.cover);
+    const s = Math.min(img.width, img.height);
+    g.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 512, 512);
+  } else {
+    // Sin portada: una imagen propia para cada canción (colores según el título)
+    let h = 0; for (const ch of t.title + '|' + t.artist) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    const h1 = h % 360, h2 = (h1 + 40 + (h >> 9) % 80) % 360;
+    const gr = g.createLinearGradient(0, 0, 512, 512);
+    gr.addColorStop(0, `hsl(${h1} 70% 52%)`); gr.addColorStop(1, `hsl(${h2} 65% 30%)`);
+    g.fillStyle = gr; g.fillRect(0, 0, 512, 512);
+    g.globalAlpha = .14; g.fillStyle = '#fff';
+    g.beginPath(); g.arc(420, 90, 170, 0, 7); g.fill(); g.beginPath(); g.arc(60, 470, 120, 0, 7); g.fill();
+    g.globalAlpha = 1; g.fillStyle = '#fff'; g.textBaseline = 'alphabetic';
+    const words = t.title.replace(/\s+/g, ' ').trim().split(' '); const lines = []; let line = '';
+    g.font = '700 54px -apple-system, system-ui, sans-serif';
+    for (const w of words) { const test = line ? line + ' ' + w : w; if (g.measureText(test).width > 440 && line) { lines.push(line); line = w; } else line = test; if (lines.length === 4) break; }
+    if (lines.length < 4 && line) lines.push(line);
+    lines.slice(0, 4).forEach((l, i) => g.fillText(l.length > 18 ? l.slice(0, 17) + '…' : l, 36, 300 + i * 62 - (lines.length - 1) * 31));
+    g.globalAlpha = .75; g.font = '500 30px -apple-system, system-ui, sans-serif';
+    g.fillText((t.artist || '').slice(0, 26), 36, 470);
+  }
+  const url = c.toDataURL('image/jpeg', .85);
+  songArtCache.clear(); songArtCache.set(key, url);
+  return url;
+}
 function pickCover(t){
   closeSheet();
   const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
@@ -955,6 +994,7 @@ document.addEventListener('click', e => {
     if (t.closest('#plMore')) return playlistMenu(pl);
   }
   if (t.closest('#pickIcon')) return $('#iconInput').click();
+  const dm = t.closest('[data-display]'); if (dm) { localStorage.setItem('displayMode', dm.dataset.display); updateNowPlaying(); render(); return toast('Display actualizado'); }
   const lk = t.closest('[data-lock]'); if (lk) { localStorage.setItem('lockMode', lk.dataset.lock); setupMediaSession(); render(); return toast('Pantalla de bloqueo actualizada'); }
   if (t.closest('#linkFolder')) return linkAppFolder();
   if (t.closest('#saveLogo')) return saveLogoToFolder(true);
