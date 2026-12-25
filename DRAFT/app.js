@@ -681,6 +681,9 @@ async function renderSettings(){
     </div>
     <p class="note">Si no eliges un ícono aquí, la app usa el archivo <b>logo.png</b> de su carpeta: cámbialo por tu logo y vuelve a publicar.<br>El nombre y el ícono se aplican al <b>agregar</b> la app a tu pantalla de inicio. Si ya la tienes instalada y quieres cambiarlos: cámbialos aquí, borra el ícono viejo de la pantalla de inicio (tu música se borra con él) y vuelve a agregarla desde Safari. También puedes cambiar el nombre en la pantalla de "Agregar a inicio".</p>
   </div>
+  <div class="group"><h3>Letras</h3><div class="card"><div class="item"><div class="txt"><div class="t">Letras guardadas sin internet</div><div class="a" id="lyCount">${S.tracks.filter(t => t.lyrics).length} de ${S.tracks.length} canciones</div></div></div>
+    <button class="item" id="lyAll" style="width:100%;color:var(--accent);font-weight:600;justify-content:center">Descargar todas las letras</button></div>
+    <p class="note">Hazlo una vez con Wi‑Fi. Las letras quedan en tu teléfono y salen aunque no tengas internet. Las canciones nuevas que añadas: vuelve a tocarlo.</p></div>
   <div class="group"><h3>Display</h3><div class="card"><div class="chips" style="padding:12px">
     <button class="chip${displayMode()==='song'?' on':''}" data-display="song">Imagen de la canción</button>
     <button class="chip${displayMode()==='app'?' on':''}" data-display="app">Logo de la app</button></div>
@@ -1034,6 +1037,7 @@ document.addEventListener('click', e => {
     if (t.closest('#plMore')) return playlistMenu(pl);
   }
   if (t.closest('#pickIcon')) return $('#iconInput').click();
+  if (t.closest('#lyAll')) return typeof downloadAllLyrics === 'function' && downloadAllLyrics();
   const dm = t.closest('[data-display]'); if (dm) { localStorage.setItem('displayMode', dm.dataset.display); updateNowPlaying(); render(); return toast('Display actualizado'); }
   const lk = t.closest('[data-lock]'); if (lk) { localStorage.setItem('lockMode', lk.dataset.lock); setupMediaSession(); render(); return toast('Pantalla de bloqueo actualizada'); }
   if (t.closest('#linkFolder')) return linkAppFolder();
