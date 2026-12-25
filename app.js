@@ -147,6 +147,14 @@ async function readTags(file){
       if (fs <= 0 || !d.length) continue;
       const map = {TIT2:'title',TT2:'title',TPE1:'artist',TP1:'artist',TALB:'album',TAL:'album'};
       if (map[id]) { out[map[id]] = clean(dec(d.subarray(1), d[0])); }
+      else if ((id === 'USLT' || id === 'ULT') && !out.lyrics) {
+        // Letra dentro del archivo: codificación, idioma (3), descripción, texto
+        const enc = d[0]; let i = 4;
+        if (enc === 1 || enc === 2) { while (i < d.length - 1 && !(d[i] === 0 && d[i+1] === 0)) i += 2; i += 2; }
+        else { while (i < d.length && d[i] !== 0) i++; i++; }
+        const txt = dec(d.subarray(i), enc).replace(/\u0000/g, '').replace(/^\uFEFF/, '').trim();
+        if (txt) out.lyrics = txt;
+      }
       else if ((id === 'APIC' || id === 'PIC') && !out.cover) {
         const enc = d[0]; let i = 1, mime;
         if (id === 'PIC') { mime = 'image/' + String.fromCharCode(...d.subarray(1,4)).toLowerCase().replace('jpg','jpeg'); i = 4; }
@@ -277,6 +285,7 @@ async function importFiles(files, opts = {}){
         album: tags.album || '',
         cover: tags.cover ? await shrinkCover(tags.cover) : (isVideo(f) ? await videoFrame(f) : null),
         fp,
+        lyrics: tags.lyrics ? (parseLRC(tags.lyrics).length ? {synced:tags.lyrics, src:'archivo', name:'Letra del archivo'} : {plain:tags.lyrics, src:'archivo', name:'Letra del archivo'}) : undefined,
         duration: 0, // se calcula al reproducirla
         added: Date.now(), size: blob.size, folderId,
       };
@@ -446,6 +455,7 @@ function updateNowPlaying(){
     if (displayMode() !== 'app') songArt(t).then(src => setMeta([{src, sizes:'512x512', type:'image/jpeg'}])).catch(() => setMeta(appArt));
   }
   syncPlayState();
+  if (typeof lyricsOnTrack === 'function') lyricsOnTrack();
 }
 function syncPlayState(){
   const playing = !audio.paused;
