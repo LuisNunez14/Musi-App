@@ -165,3 +165,23 @@ function lyricsOnTrack(){
 }
 $('#btnLyrics').onclick = () => toggleLyrics();
 if (localStorage.getItem('lyricsOn') === '1') toggleLyrics(true);
+
+// Descargar las letras de toda la biblioteca de una vez (para tenerlas sin internet)
+async function downloadAllLyrics(){
+  if (LY.bulk) return;
+  if (!navigator.onLine) return toast('Necesitas internet para descargar las letras');
+  const todo = S.tracks.filter(t => t.lyrics === undefined || t.lyrics === null);
+  if (!todo.length) return toast('Ya tienes todas las letras que se pueden encontrar');
+  LY.bulk = true; localStorage.setItem('lyricsUsed', '1');
+  const btn = $('#lyAll'); let found = 0, i = 0, errors = 0;
+  for (const t of todo) {
+    i++; if ($('#lyAll')) $('#lyAll').textContent = `Descargando ${i} de ${todo.length}…`;
+    try { if (await findLyrics(t, true)) found++; } catch { errors++; if (errors >= 3 && !found) break; }
+    await new Promise(r => setTimeout(r, 250)); // con calma, para no saturar el servicio
+  }
+  LY.bulk = false;
+  const have = S.tracks.filter(t => t.lyrics).length;
+  if ($('#lyAll')) $('#lyAll').textContent = 'Descargar todas las letras';
+  if ($('#lyCount')) $('#lyCount').textContent = `${have} de ${S.tracks.length} canciones`;
+  toast(errors >= 3 && !found ? 'No se pudo conectar. Inténtalo luego.' : `Listo: ${found} letras nuevas. ${have} de ${S.tracks.length} canciones tienen letra.`);
+}
