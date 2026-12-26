@@ -63,12 +63,20 @@ async function restoreBackup(file){
     const piece = x => file.slice(base + x.o, base + x.o + x.len, x.type);
     sheet(`<h4>Restaurando…</h4><div class="sub" id="rsTxt"></div>`);
     window.__importing = true;
-    let added = 0, skipped = 0, i = 0;
+    let added = 0, skipped = 0, i = 0; const idMap = {};
     for (const f of meta.folders || []) if (!S.folders.some(x => x.id === f.id)) { await DB.put('folders', f); S.folders.push(f); }
     for (const t of meta.tracks) {
       const e = $('#rsTxt'); if (e) e.textContent = `${++i} de ${meta.tracks.length}: ${t.title}`;
-      if (S.tracks.some(x => x.id === t.id || (t.fp && x.fp === t.fp))) { skipped++; continue; }
       const {audio: a, cover: c, ...rest} = t;
+      const have = S.tracks.find(x => x.id === t.id) || (t.fp && S.tracks.find(x => x.fp === t.fp));
+      if (have) {
+        // Ya la tienes: queda tal cual estaba en la copia (nombre, artista, portada, letra, carpeta)
+        idMap[t.id] = have.id;
+        for (const k of ['title','artist','album','lyrics','folderId','added','origTitle']) if (k in rest) have[k] = rest[k];
+        if (c) { have.cover = new Blob([await piece(c).arrayBuffer()], {type: c.type}); if (coverURLs.has(have.id)) { URL.revokeObjectURL(coverURLs.get(have.id)); coverURLs.delete(have.id); } }
+        await DB.put('tracks', have); skipped++; continue;
+      }
+      idMap[t.id] = t.id;
       const tr = {...rest, cover: c ? piece(c) : null};
       // Copiar el pedazo del archivo a la app (en pedazos si hace falta)
       const blob = new File([piece(a)], t.fname || (t.title + '.mp3'), {type: a.type});
@@ -77,15 +85,18 @@ async function restoreBackup(file){
       await DB.put('tracks', tr); S.tracks.push(tr); added++;
       if (i % 5 === 0) await new Promise(r => setTimeout(r, 30));
     }
-    for (const p of meta.playlists || []) {
+    // Playlists: mismo nombre, mismo orden de canciones y mismo orden de creación
+    for (const p0 of meta.playlists || []) {
+      const p = {...p0, ids: p0.ids.map(id => idMap[id] || id).filter(id => S.tracks.some(x => x.id === id))};
       const have = S.playlists.find(x => x.id === p.id);
-      if (have) { have.ids = [...new Set([...have.ids, ...p.ids])]; await DB.put('playlists', have); }
+      if (have) { have.name = p.name; have.created = p.created; have.ids = [...p.ids, ...have.ids.filter(id => !p.ids.includes(id))]; await DB.put('playlists', have); }
       else { await DB.put('playlists', p); S.playlists.push(p); }
     }
+    S.playlists.sort((a, b) => a.created - b.created);
     for (const [k, v] of Object.entries(meta.settings || {})) if (localStorage.getItem(k) == null) localStorage.setItem(k, v);
     window.__importing = false;
     render(); applyBranding();
-    sheet(`<h4>Copia restaurada</h4><div class="sub">${added} canciones recuperadas${skipped ? ` · ${skipped} ya estaban` : ''} · ${(meta.playlists || []).length} playlists</div><div class="bar"><button class="btn accent" id="rsOk">Listo</button></div>`, s => s.querySelector('#rsOk').onclick = closeSheet);
+    sheet(`<h4>Copia restaurada</h4><div class="sub">${added} canciones recuperadas${skipped ? ` · ${skipped} ya estaban (puestas como en la copia)` : ''} · ${(meta.playlists || []).length} playlists</div><div class="bar"><button class="btn accent" id="rsOk">Listo</button></div>`, s => s.querySelector('#rsOk').onclick = closeSheet);
   } catch (e) {
     console.error(e); window.__importing = false;
     sheet(`<h4>No se pudo restaurar</h4><div class="sub">${esc(e && e.message || 'Error')}</div><div class="bar"><button class="btn accent" id="rsOk">Cerrar</button></div>`, s => s.querySelector('#rsOk').onclick = closeSheet);
