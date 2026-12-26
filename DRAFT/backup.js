@@ -87,9 +87,9 @@ async function restoreBackup(file){
     }
     // Playlists: mismo nombre, mismo orden de canciones y mismo orden de creación
     for (const p0 of meta.playlists || []) {
-      const p = {...p0, ids: p0.ids.map(id => idMap[id] || id).filter(id => S.tracks.some(x => x.id === id))};
+      const p = {...p0, trackIds: (p0.trackIds || []).map(id => idMap[id] || id).filter(id => S.tracks.some(x => x.id === id))};
       const have = S.playlists.find(x => x.id === p.id);
-      if (have) { have.name = p.name; have.created = p.created; have.ids = [...p.ids, ...have.ids.filter(id => !p.ids.includes(id))]; await DB.put('playlists', have); }
+      if (have) { have.name = p.name; have.created = p.created; have.trackIds = [...p.trackIds, ...(have.trackIds || []).filter(id => !p.trackIds.includes(id))]; await DB.put('playlists', have); }
       else { await DB.put('playlists', p); S.playlists.push(p); }
     }
     S.playlists.sort((a, b) => a.created - b.created);
