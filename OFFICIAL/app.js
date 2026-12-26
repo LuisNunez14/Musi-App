@@ -683,7 +683,8 @@ async function renderSettings(){
   </div>
   <div class="group"><h3>Copia de seguridad</h3><div class="card">
     <button class="item" id="bkBtn" style="width:100%;color:var(--accent);font-weight:600;justify-content:center">Guardar copia de todo</button>
-    <button class="item" id="rsBtn" style="width:100%;font-weight:600;justify-content:center">Restaurar copia</button></div>
+    <button class="item" id="rsBtn" style="width:100%;font-weight:600;justify-content:center">Restaurar copia</button>
+    <button class="item" id="dpBtn" style="width:100%;font-weight:600;justify-content:center">Revisar canciones repetidas</button></div>
     <p class="note">Guarda en un solo archivo tus canciones, portadas, letras, playlists, carpetas y ajustes. Ponlo en Archivos → iCloud Drive. Si algún día se borra la app, con <b>Restaurar copia</b> vuelve todo.${localStorage.getItem('lastBackup') ? ' Última copia: ' + new Date(+localStorage.getItem('lastBackup')).toLocaleDateString() + '.' : ''}</p></div>
   <div class="group"><h3>Letras</h3><div class="card"><div class="item"><div class="txt"><div class="t">Letras guardadas sin internet</div><div class="a" id="lyCount">${S.tracks.filter(t => t.lyrics).length} de ${S.tracks.length} canciones</div></div></div>
     <button class="item" id="lyAll" style="width:100%;color:var(--accent);font-weight:600;justify-content:center">Descargar todas las letras</button></div>
@@ -1043,6 +1044,7 @@ document.addEventListener('click', e => {
   if (t.closest('#pickIcon')) return $('#iconInput').click();
   if (t.closest('#bkBtn')) return backupSheet();
   if (t.closest('#rsBtn')) return restorePick();
+  if (t.closest('#dpBtn')) return dupesSheet();
   if (t.closest('#lyAll')) return typeof downloadAllLyrics === 'function' && downloadAllLyrics();
   const dm = t.closest('[data-display]'); if (dm) { localStorage.setItem('displayMode', dm.dataset.display); updateNowPlaying(); render(); return toast('Display actualizado'); }
   const lk = t.closest('[data-lock]'); if (lk) { localStorage.setItem('lockMode', lk.dataset.lock); setupMediaSession(); render(); return toast('Pantalla de bloqueo actualizada'); }
