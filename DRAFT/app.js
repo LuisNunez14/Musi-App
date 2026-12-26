@@ -681,7 +681,6 @@ async function renderSettings(){
     </div>
     <p class="note">Si no eliges un ícono aquí, la app usa el archivo <b>logo.png</b> de su carpeta: cámbialo por tu logo y vuelve a publicar.<br>El nombre y el ícono se aplican al <b>agregar</b> la app a tu pantalla de inicio. Si ya la tienes instalada y quieres cambiarlos: cámbialos aquí, borra el ícono viejo de la pantalla de inicio (tu música se borra con él) y vuelve a agregarla desde Safari. También puedes cambiar el nombre en la pantalla de "Agregar a inicio".</p>
   </div>
-  ${typeof notifyGroupHTML === 'function' ? notifyGroupHTML() : ''}
   <div class="group"><h3>Copia de seguridad</h3><div class="card">
     <button class="item" id="bkBtn" style="width:100%;color:var(--accent);font-weight:600;justify-content:center">Guardar copia de todo</button>
     <button class="item" id="rsBtn" style="width:100%;font-weight:600;justify-content:center">Restaurar copia</button></div>
@@ -1042,8 +1041,6 @@ document.addEventListener('click', e => {
     if (t.closest('#plMore')) return playlistMenu(pl);
   }
   if (t.closest('#pickIcon')) return $('#iconInput').click();
-  if (t.closest('#ntTest')) return testNotification();
-  if (t.closest('#ntHourly')) return toggleHourly();
   if (t.closest('#bkBtn')) return backupSheet();
   if (t.closest('#rsBtn')) return restorePick();
   if (t.closest('#lyAll')) return typeof downloadAllLyrics === 'function' && downloadAllLyrics();

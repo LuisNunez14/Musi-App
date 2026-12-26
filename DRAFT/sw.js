@@ -1,7 +1,7 @@
 /* Service worker: hace que la app funcione sin internet. */
-const VERSION = 'mimusica-v19';
+const VERSION = 'mimusica-v20';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest',
-  'logo.png', 'devices.js', 'lyrics.js', 'backup.js', 'notify.js', 'lib/peerjs.min.js', 'lib/qrcode.js', 'lib/jsQR.js'];
+  'logo.png', 'devices.js', 'lyrics.js', 'backup.js', 'lib/peerjs.min.js', 'lib/qrcode.js', 'lib/jsQR.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL.map(u => new Request(u, {cache:'reload'})))).then(() => self.skipWaiting()));
@@ -54,8 +54,3 @@ self.addEventListener('fetch', e => {
   }).catch(() => caches.match(req, {ignoreSearch:true})));
 });
 
-// Tocar una notificación abre la app
-self.addEventListener('notificationclick', e => {
-  e.notification.close();
-  e.waitUntil(self.clients.matchAll({type:'window', includeUncontrolled:true}).then(cs => cs.length ? cs[0].focus() : self.clients.openWindow('./')));
-});
