@@ -79,7 +79,8 @@ function karaBar(){
   let bar = $('#karaBar');
   if (!bar) {
     bar = document.createElement('div'); bar.id = 'karaBar'; bar.className = 'kara-bar';
-    bar.innerHTML = `<button class="pill" id="btnKara">🎤 Karaoke</button>`;
+    bar.innerHTML = `<button class="pill" id="btnKara">🎤 Karaoke</button><button class="pill" id="btnNoVox">🎵 Instrumental</button>`;
+    bar.querySelector('#btnNoVox').onclick = toggleNoVocals;
     lyricsBox().before(bar);
     bar.querySelector('#btnKara').onclick = () => {
       if (!LY.lines.length) return toast('Karaoke necesita una letra en tiempo real. Toca "Buscar otra" abajo.');
@@ -88,7 +89,35 @@ function karaBar(){
     };
   }
   bar.querySelector('#btnKara').classList.toggle('on', LY.kara && LY.lines.length > 0);
+  bar.querySelector('#btnNoVox').classList.toggle('on', !!VX.on);
   return bar;
+}
+/* Quitar voz: la voz casi siempre está grabada igual en los dos lados (izquierdo y derecho).
+   Restando un lado del otro, la voz se cancela y queda la música. Los bajos se dejan intactos.
+   No funciona con canciones en mono ni con voces con mucho eco. */
+const VX = { on:false, ctx:null };
+function toggleNoVocals(){
+  if (VX.on) {
+    // Para volver al sonido normal (y que siga sonando con la pantalla apagada) la app se recarga donde ibas
+    saveLast(); toast('Volviendo al sonido normal…'); setTimeout(() => location.reload(), 400); return;
+  }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return toast('Este equipo no permite la instrumental');
+  try {
+    const ctx = VX.ctx = new AC();
+    const src = ctx.createMediaElementSource(audio);
+    const split = ctx.createChannelSplitter(2), merge = ctx.createChannelMerger(2);
+    const gL = ctx.createGain(), gR = ctx.createGain(); gL.gain.value = 1; gR.gain.value = -1;
+    const diff = ctx.createGain();
+    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 140;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 140;
+    const boost = ctx.createGain(); boost.gain.value = 1.4;
+    src.connect(split); split.connect(gL, 0); split.connect(gR, 1); gL.connect(diff); gR.connect(diff);
+    diff.connect(hp); hp.connect(boost); boost.connect(merge, 0, 0); boost.connect(merge, 0, 1);
+    src.connect(lp); lp.connect(merge, 0, 0); lp.connect(merge, 0, 1);
+    merge.connect(ctx.destination);
+    ctx.resume(); VX.on = true; karaBar(); toast('Instrumental: usa la app con la pantalla encendida');
+  } catch (e) { console.error(e); toast('No se pudo dejar solo la instrumental'); }
 }
 function toggleLyrics(force){
   LY.on = force ?? !LY.on;
