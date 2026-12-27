@@ -1,7 +1,7 @@
 /* ---------- Letra en tiempo real ----------
    1) Letra dentro del archivo (ID3 USLT/SYLT) o la que pegues tú.
    2) Si no hay, se busca en LRCLIB (gratis, sin cuenta) y se guarda en el teléfono: después funciona sin internet. */
-const LY = { on:false, lines:[], plain:'', idx:-1, userScroll:0, loading:false, forId:null };
+const LY = { kara: localStorage.getItem('karaoke') === '1', raf: 0, on:false, lines:[], plain:'', idx:-1, userScroll:0, loading:false, forId:null };
 const LRCLIB = 'https://lrclib.net/api/';
 
 function parseLRC(txt){
@@ -71,6 +71,7 @@ function lyricsBox(){
       if (a === 'search') lyricsSearchSheet(t);
       if (a === 'paste') lyricsPasteSheet(t);
       if (a === 'retry') loadLyricsFor(t, true);
+      if (a === 'kara') { LY.kara = !LY.kara; localStorage.setItem('karaoke', LY.kara ? '1' : '0'); showLyrics(t); toast(LY.kara ? 'Modo karaoke' : 'Karaoke apagado'); }
     });
   }
   return box;
@@ -97,15 +98,16 @@ async function loadLyricsFor(t, force){
   }
 }
 function lyActions(t, retry){
-  return `<div class="ly-actions">${retry ? '<button class="pill" data-ly="retry">Reintentar</button>' : ''}<button class="pill" data-ly="search">Buscar otra</button><button class="pill" data-ly="paste">Pegar letra</button></div>`;
+  return `<div class="ly-actions">${LY.lines.length && !retry ? `<button class="pill${LY.kara ? ' on' : ''}" data-ly="kara">🎤 Karaoke</button>` : ''}${retry ? '<button class="pill" data-ly="retry">Reintentar</button>' : ''}<button class="pill" data-ly="search">Buscar otra</button><button class="pill" data-ly="paste">Pegar letra</button></div>`;
 }
 function showLyrics(t){
   const box = lyricsBox(); const L = t.lyrics || {};
   LY.lines = parseLRC(L.synced); LY.plain = L.plain || ''; LY.idx = -1;
   if (L.instrumental) box.innerHTML = `<div class="ly-msg">🎹 Instrumental: esta canción no tiene letra.</div>${lyActions(t)}`;
-  else if (LY.lines.length) box.innerHTML = `<div class="ly-pad"></div>` + LY.lines.map((l, i) => `<p class="ly" data-i="${i}" data-t="${l.t}">${esc(l.text) || '♪'}</p>`).join('') + `<div class="ly-src">${esc(L.name || '')}</div>${lyActions(t)}<div class="ly-pad"></div>`;
+  else if (LY.lines.length) box.innerHTML = `<div class="ly-pad"></div>` + LY.lines.map((l, i) => `<p class="ly" data-i="${i}" data-t="${l.t}">${l.text ? l.text.split(/\s+/).map(w => `<span class="w" data-n="${w.length}">${esc(w)}</span>`).join(' ') : '♪'}</p>`).join('') + `<div class="ly-src">${esc(L.name || '')}</div>${lyActions(t)}<div class="ly-pad"></div>`;
   else if (LY.plain) box.innerHTML = `<div class="ly-note">Esta letra no tiene tiempos, así que no se mueve sola.</div><div class="ly-plain">${esc(LY.plain).replace(/\n/g, '<br>')}</div><div class="ly-src">${esc(L.name || '')}</div>${lyActions(t)}`;
   else box.innerHTML = `<div class="ly-msg">No hay letra.</div>${lyActions(t)}`;
+  box.classList.toggle('kara', LY.kara && LY.lines.length > 0);
   box.scrollTop = 0; syncLyrics(true);
 }
 function syncLyrics(jump){
@@ -117,11 +119,29 @@ function syncLyrics(jump){
   box.querySelector('.ly.now')?.classList.remove('now');
   LY.idx = i; const el = i >= 0 && box.querySelector(`.ly[data-i="${i}"]`);
   if (el) {
-    el.classList.add('now');
+    el.classList.add('now'); el.querySelectorAll('.w').forEach(w => w.style.setProperty('--p', '0%')); kick();
     if (Date.now() - LY.userScroll > 3500) box.scrollTo({top: el.offsetTop - box.clientHeight * 0.38, behavior: jump ? 'auto' : 'smooth'});
   }
 }
 audio.addEventListener('timeupdate', () => syncLyrics());
+/* Karaoke: la línea que suena se ilumina de izquierda a derecha, palabra por palabra.
+   La letra solo trae el tiempo de cada línea, así que se reparte según el largo de cada palabra. */
+function karaokeTick(){
+  LY.raf = 0;
+  if (!LY.kara || !LY.on || !LY.lines.length || LY.idx < 0) return;
+  const box = $('#lyricsBox'), el = box && box.querySelector('.ly.now'); if (!el) return;
+  const l = LY.lines[LY.idx], nx = LY.lines[LY.idx + 1];
+  const end = nx ? Math.min(nx.t, l.t + Math.max(2, (nx.t - l.t))) : l.t + 5;
+  // termina de iluminarse un poco antes de la siguiente línea
+  const span = Math.max(0.6, (end - l.t) * 0.92);
+  const p = Math.min(1, Math.max(0, (audio.currentTime + 0.25 - l.t) / span));
+  const ws = el.querySelectorAll('.w'); let total = 0; ws.forEach(w => total += +w.dataset.n + 1);
+  let lit = p * total;
+  ws.forEach(w => { const n = +w.dataset.n + 1; const f = Math.min(1, Math.max(0, lit / n)); lit -= n; w.style.setProperty('--p', (f * 100).toFixed(1) + '%'); });
+  if (!audio.paused) LY.raf = requestAnimationFrame(karaokeTick);
+}
+const kick = () => { if (LY.kara && !LY.raf) LY.raf = requestAnimationFrame(karaokeTick); };
+audio.addEventListener('timeupdate', kick); audio.addEventListener('play', kick); audio.addEventListener('seeked', kick);
 audio.addEventListener('seeked', () => syncLyrics(true));
 
 function lyricsSearchSheet(t){
