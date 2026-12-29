@@ -534,7 +534,7 @@ function installTip(){
 function render(){
   document.title = appName();
   const v = $('#view'), acts = $('#topActions');
-  const tabOn = S.tab === 'devices' ? 'library' : S.tab;
+  const tabOn = S.tab === 'devices' || S.tab === 'online' ? 'library' : S.tab;
   document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === tabOn));
   acts.innerHTML = '';
   if (S.tab === 'library' && S.openFolder) {
@@ -560,11 +560,11 @@ function render(){
         <div class="row-actions"><button id="playAll">${I.play}Reproducir todo</button><button id="shuffleAll">${I.shuffle}Aleatorio</button></div>`;
       if (q) {
         const list = filtered(sortedTracks());
-        body += `<ul class="list">${list.map(trackRow).join('')}</ul>${!list.length ? '<div class="empty">Sin resultados</div>' : ''}`;
+        body += `<ul class="list">${list.map(trackRow).join('')}</ul>${!list.length ? '<div class="empty" style="padding-bottom:20px">No está en tu biblioteca</div>' : ''}<div class="row-actions" style="margin-top:12px"><button id="findOnline">${I.search}Buscar «${esc(q)}» en YouTube</button></div>`;
       } else {
         const loose = folderTracks(null).concat(S.tracks.filter(t => t.folderId && !S.folders.some(f => f.id === t.folderId)));
         const heardN = S.remote.length, sharing = localStorage.getItem('devHosting') === '1';
-        body += `<ul class="list" style="margin-top:4px"><li class="track folder-row" id="openDevices"><div class="art fic">${I.phone}</div><div class="meta"><div class="txt"><div class="t">Dispositivos</div><div class="a">${sharing ? 'Compartiendo tu música · ' : ''}${heardN ? heardN + ' escuchada' + (heardN === 1 ? '' : 's') + ' de otros equipos' : 'Escucha la música de tus otros equipos'}</div></div><span class="chev">${I.chev}</span></div></li></ul>
+        body += `<ul class="list" style="margin-top:4px"><li class="track folder-row" id="openOnline"><div class="art fic">${I.search}</div><div class="meta"><div class="txt"><div class="t">Buscar en YouTube</div><div class="a">Encuentra canciones y sus links</div></div><span class="chev">${I.chev}</span></div></li><li class="track folder-row" id="openDevices"><div class="art fic">${I.phone}</div><div class="meta"><div class="txt"><div class="t">Dispositivos</div><div class="a">${sharing ? 'Compartiendo tu música · ' : ''}${heardN ? heardN + ' escuchada' + (heardN === 1 ? '' : 's') + ' de otros equipos' : 'Escucha la música de tus otros equipos'}</div></div><span class="chev">${I.chev}</span></div></li></ul>
         <div class="sec-h"><span>Carpetas</span><button id="newFolder">${I.plus}Nueva carpeta</button></div>
           <ul class="list">${sortedFolders().map(f => {
             const c = S.tracks.filter(t => t.folderId === f.id).length;
@@ -574,7 +574,7 @@ function render(){
           <ul class="list">${sortList(loose).map(trackRow).join('')}</ul>
           <div class="note" style="text-align:center;margin:16px">${S.tracks.length} canciones en total</div>`;
       }
-    } else body = emptyHTML() + `<ul class="list"><li class="track folder-row" id="openDevices"><div class="art fic">${I.phone}</div><div class="meta"><div class="txt"><div class="t">Dispositivos</div><div class="a">Escucha la música de tus otros equipos</div></div><span class="chev">${I.chev}</span></div></li></ul>`;
+    } else body = emptyHTML() + `<ul class="list"><li class="track folder-row" id="openOnline"><div class="art fic">${I.search}</div><div class="meta"><div class="txt"><div class="t">Buscar en YouTube</div><div class="a">Encuentra canciones y sus links</div></div><span class="chev">${I.chev}</span></div></li><li class="track folder-row" id="openDevices"><div class="art fic">${I.phone}</div><div class="meta"><div class="txt"><div class="t">Dispositivos</div><div class="a">Escucha la música de tus otros equipos</div></div><span class="chev">${I.chev}</span></div></li></ul>`;
     v.innerHTML = installTip() + body;
   }
   else if (S.tab === 'playlists' && S.openPl) {
@@ -598,6 +598,7 @@ function render(){
     }).join('')}</div>` : `<div class="empty"><div class="big-ic">${I.list}</div><h2>Sin playlists</h2>Crea una playlist y añade tus canciones favoritas.<br><button id="newPl2">Crear playlist</button></div>`;
   }
   else if (S.tab === 'devices') renderDevices();
+  else if (S.tab === 'online') renderOnline();
   else if (S.tab === 'settings') renderSettings();
   renderSelBar();
   highlightPlaying();
@@ -609,7 +610,7 @@ function sortRow(){
 function selectBtn(){ return `<button id="selBtn">${S.selectMode ? 'Listo' : 'Seleccionar'}</button>`; }
 function renderSelBar(){
   let bar = $('#selBar');
-  const show = S.selectMode && S.tab !== 'settings';
+  const show = S.selectMode && S.tab !== 'online' && S.tab !== 'settings';
   if (!show) { bar && bar.remove(); return; }
   if (!bar) { bar = document.createElement('div'); bar.id = 'selBar'; bar.className = 'selbar'; document.body.appendChild(bar); }
   const n = S.selected.size;
