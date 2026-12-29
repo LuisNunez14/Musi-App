@@ -1,211 +1,154 @@
-/* Buscar en internet: música que sus autores comparten gratis (Audius e Internet Archive).
-   Se escucha en línea sin guardarla; si el autor permite descargarla, se puede guardar en la biblioteca. */
+/* Buscar en internet: busca en YouTube y da el link de cada resultado.
+   Los resultados dentro de la app usan la clave gratuita de YouTube de cada persona (se guarda solo en su equipo).
+   Sin clave, el buscador abre los resultados en YouTube. */
 'use strict';
 
-const ON = {
-  q: '', seq: 0, timer: null, state: 'idle', // idle | loading | done | error
-  songs: [], albums: [], album: null, albumState: '', failed: [], tracks: new Map(), saving: new Map(),
-};
-const AUDIUS = 'https://api.audius.co/v1', APPQ = 'app_name=reproductor-web', IA = 'https://archive.org';
+const YT = { q: '', done: '', seq: 0, state: 'idle', items: [], next: '', err: '', more: false }; // idle | loading | done | error
+const YT_API = 'https://www.googleapis.com/youtube/v3/';
+const ytKey = () => localStorage.getItem('ytKey') || '';
+const ytLink = id => 'https://www.youtube.com/watch?v=' + encodeURIComponent(id);
+const ytResults = q => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q);
+const ytText = s => new DOMParser().parseFromString(String(s || ''), 'text/html').documentElement.textContent; // YouTube manda &amp; y &#39;
+const ytSecs = d => { const m = /^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(d || ''); return m ? (+m[1] || 0) * 86400 + (+m[2] || 0) * 3600 + (+m[3] || 0) * 60 + (+m[4] || 0) : 0; };
+const ytDur = s => s >= 3600 ? Math.floor(s / 3600) + ':' + String(Math.floor(s % 3600 / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0') : fmt(s);
 
-async function getJSON(url){
+async function ytGet(path, params){
   const c = new AbortController(), to = setTimeout(() => c.abort(), 15000);
-  try { const r = await fetch(url, {signal: c.signal}); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); }
-  finally { clearTimeout(to); }
+  try {
+    const r = await fetch(YT_API + path + '?' + new URLSearchParams({...params, key: ytKey()}), {signal: c.signal});
+    const j = await r.json().catch(() => ({}));
+    if (r.ok) return j;
+    const e = j.error || {}, why = JSON.stringify(e.details || '') + ((e.errors || [])[0]?.reason || '');
+    throw Object.assign(new Error(e.message || 'HTTP ' + r.status), {kind: /quota|rateLimit/i.test(why) ? 'quota' : /API_KEY|SERVICE_DISABLED|accessNotConfigured|keyInvalid|REFERRER/i.test(why) ? 'key' : 'net'});
+  } finally { clearTimeout(to); }
 }
-const httpsURL = u => /^https:\/\/[^'"()\\\s]+$/.test(u || '') ? u : null;
-const onTrack = t => { const o = Object.assign({online: true, album: '', added: 0, size: 0, cover: null}, t); ON.tracks.set(o.id, o); return o; };
-const savedFrom = id => S.tracks.find(t => t.srcId === id);
-
-/* ---------- Fuentes ---------- */
-async function searchAudius(q){
-  const j = await getJSON(`${AUDIUS}/tracks/search?query=${encodeURIComponent(q)}&${APPQ}`);
-  return (j.data || []).filter(t => t.is_streamable !== false && !t.is_stream_gated && !t.is_delete && !(t.access && t.access.stream === false)).map(t => {
-    const id = encodeURIComponent(t.id);
-    return onTrack({
-      id: 'audius:' + t.id, title: t.title || 'Sin título', artist: (t.user && t.user.name) || 'Artista desconocido', duration: t.duration || 0,
-      coverUrl: httpsURL(t.artwork && (t.artwork['480x480'] || t.artwork['150x150'])),
-      url: `${AUDIUS}/tracks/${id}/stream?${APPQ}`,
-      saveUrls: t.is_downloadable && !t.is_download_gated && !(t.access && t.access.download === false) ? [`${AUDIUS}/tracks/${id}/download?${APPQ}`] : null,
-      page: t.permalink ? 'https://audius.co' + t.permalink : '', from: 'Audius',
-    });
-  });
-}
-async function searchArchive(q){
-  // Solo discos con licencia abierta declarada o de sellos "netlabels", sin audiolibros ni podcasts
-  const words = q.replace(/[^\p{L}\p{N}\s]/gu, ' ').trim().split(/\s+/).filter(Boolean).map(w => `"${w}"`).join(' AND ');
-  if (!words) return [];
-  const query = `(title:(${words}) OR creator:(${words})) AND mediatype:audio AND (collection:netlabels OR licenseurl:http*) AND NOT collection:librivoxaudio AND NOT collection:podcasts`;
-  const j = await getJSON(`${IA}/advancedsearch.php?q=${encodeURIComponent(query)}&fl[]=identifier&fl[]=title&fl[]=creator&fl[]=year&sort[]=${encodeURIComponent('downloads desc')}&rows=20&page=1&output=json`);
-  return ((j.response && j.response.docs) || []).map(d => ({
-    id: d.identifier, title: String(d.title || d.identifier), artist: [].concat(d.creator || 'Internet Archive').join(', '), year: d.year || '',
-    coverUrl: `${IA}/services/img/${encodeURIComponent(d.identifier)}`,
-  }));
-}
-const secs = l => { const p = String(l || '').split(':').map(Number); return p.some(isNaN) ? 0 : p.reduce((a, b) => a * 60 + b, 0); };
-const lowQ = f => /_\d+kb\.mp3$/i.test(f.name) ? 1 : 0;
-async function archiveSongs(al){
-  const j = await getJSON(`${IA}/metadata/${encodeURIComponent(al.id)}`);
-  const seen = new Set(), out = [];
-  const files = (j.files || []).filter(f => /\.mp3$/i.test(f.name) && f.private !== 'true')
-    .sort((a, b) => coll.compare(a.track || '', b.track || '') || lowQ(a) - lowQ(b) || coll.compare(a.name, b.name)); // primero la versión de mejor calidad
-  for (const f of files) {
-    const key = f.name.replace(/(_\d+kb|_vbr)?\.mp3$/i, '').toLowerCase(); if (seen.has(key)) continue; seen.add(key);
-    const path = encodeURIComponent(al.id) + '/' + f.name.split('/').map(encodeURIComponent).join('/');
-    out.push(onTrack({
-      id: 'ia:' + al.id + '/' + f.name, title: f.title || titleFromName(f.name.split('/').pop()), artist: f.artist || f.creator || al.artist, album: al.title,
-      duration: secs(f.length), coverUrl: al.coverUrl, url: `${IA}/download/${path}`,
-      saveUrls: [`${IA}/download/${path}`, `${IA}/cors/${path}`], page: `${IA}/details/${encodeURIComponent(al.id)}`, from: 'Internet Archive',
-    }));
-  }
-  return out;
-}
-
-/* ---------- Búsqueda ---------- */
-async function onlineSearch(q){
-  clearTimeout(ON.timer);
-  ON.q = q; q = q.trim();
-  const seq = ++ON.seq;
-  ON.songs = []; ON.albums = []; ON.failed = []; ON.album = null;
-  // Olvidar resultados viejos, menos los que están en la cola
-  for (const id of ON.tracks.keys()) if (!S.queue.includes(id) && !S.contextIds.includes(id) && id !== currentId && !ON.saving.has(id)) ON.tracks.delete(id);
-  if (q.length < 2) { ON.state = 'idle'; return drawOnline(); }
+async function ytSearch(more){
+  const q = YT.q.trim(); if (!q) return;
   if (!navigator.onLine) return drawOnline();
-  ON.state = 'loading'; drawOnline();
-  const run = (name, p, put) => p.then(r => { if (seq === ON.seq) { put(r); drawOnline(); } }, e => { console.warn(name, e); if (seq === ON.seq) ON.failed.push(name); });
-  await Promise.all([run('Audius', searchAudius(q), r => ON.songs = r), run('Internet Archive', searchArchive(q), r => ON.albums = r)]);
-  if (seq !== ON.seq) return;
-  ON.state = ON.failed.length === 2 ? 'error' : 'done'; drawOnline();
-}
-async function openAlbum(id){
-  const al = ON.albums.find(a => a.id === id); if (!al) return;
-  ON.album = al; $('#view').scrollTop = 0;
-  if (al.songs) return drawOnline();
-  ON.albumState = 'loading'; drawOnline();
-  try { al.songs = await archiveSongs(al); if (ON.album === al) ON.albumState = ''; } catch (e) { console.warn(e); if (ON.album === al) ON.albumState = 'error'; }
-  if (ON.album === al) drawOnline();
+  if (!ytKey()) return drawOnline();
+  if (more && (YT.more || !YT.next)) return;
+  const seq = ++YT.seq;
+  if (more) YT.more = true; else { YT.items = []; YT.next = ''; YT.more = false; YT.state = 'loading'; YT.done = q; }
+  drawOnline();
+  try {
+    const j = await ytGet('search', {part: 'snippet', type: 'video', maxResults: 25, q: YT.done, ...(more ? {pageToken: YT.next} : {})});
+    if (seq !== YT.seq) return;
+    const got = (j.items || []).filter(x => x.id && x.id.videoId && !YT.items.some(y => y.id === x.id.videoId)).map(x => ({
+      id: x.id.videoId, title: ytText(x.snippet.title), channel: ytText(x.snippet.channelTitle), live: x.snippet.liveBroadcastContent === 'live', dur: 0,
+    }));
+    YT.items = YT.items.concat(got); YT.next = j.nextPageToken || ''; YT.more = false; YT.state = 'done'; drawOnline();
+    if (!got.length) return;
+    // Duraciones: si fallan, se muestran los resultados sin ellas
+    const d = await ytGet('videos', {part: 'contentDetails', id: got.map(x => x.id).join(',')}).catch(() => null);
+    if (!d || seq !== YT.seq) return;
+    for (const v of d.items || []) { const it = YT.items.find(x => x.id === v.id); if (it) it.dur = ytSecs(v.contentDetails && v.contentDetails.duration); }
+    drawOnline();
+  } catch (e) {
+    console.warn('YouTube', e); if (seq !== YT.seq) return;
+    YT.more = false; YT.err = e.kind || 'net';
+    if (more) toast(YT.err === 'quota' ? 'Se acabaron las búsquedas de hoy' : 'No se pudieron cargar más'); else YT.state = 'error';
+    drawOnline();
+  }
 }
 
 /* ---------- Pantalla ---------- */
-function openOnline(q){ S.tab = 'online'; S.query = ''; S.openFolder = null; S.selectMode = false; S.selected.clear(); ON.album = null; if (q != null) ON.q = q; render(); $('#view').scrollTop = 0; if (q) onlineSearch(q); else setTimeout(() => $('#onQ') && $('#onQ').focus(), 50); }
+function openOnline(q){
+  S.tab = 'online'; S.query = ''; S.openFolder = null; S.selectMode = false; S.selected.clear();
+  if (q) YT.q = q;
+  render(); $('#view').scrollTop = 0;
+  if (q) ytSearch(); else setTimeout(() => $('#ytQ') && $('#ytQ').focus(), 50);
+}
 function renderOnline(){
-  $('#viewTitle').textContent = 'En internet';
-  $('#view').innerHTML = `<button class="back" id="onBack">${I.back}<span></span></button>
-    <form class="search" id="onForm" action="#">${I.search}<input id="onQ" type="search" enterkeyhint="search" autocomplete="off" placeholder="Buscar música en internet" value="${esc(ON.q)}"></form>
-    <div id="onRes"></div>`;
-  $('#onForm').onsubmit = e => { e.preventDefault(); $('#onQ').blur(); onlineSearch($('#onQ').value); };
-  $('#onQ').oninput = e => { const v = e.target.value; ON.q = v; clearTimeout(ON.timer); ON.timer = setTimeout(() => onlineSearch(v), 600); };
+  $('#viewTitle').textContent = 'YouTube';
+  $('#view').innerHTML = `<button class="back" id="ytBack">${I.back}Biblioteca</button>
+    <form class="search" id="ytForm" action="#">${I.search}<input id="ytQ" type="search" enterkeyhint="search" autocomplete="off" placeholder="Buscar música en YouTube" value="${esc(YT.q)}"></form>
+    <div id="ytRes"></div>`;
+  $('#ytForm').onsubmit = e => { e.preventDefault(); $('#ytQ').blur(); YT.q = $('#ytQ').value; ytSearch(); };
+  $('#ytQ').oninput = e => { YT.q = e.target.value; if (!ytKey()) drawOnline(); };
   drawOnline();
 }
-function onRow(t){
-  const busy = ON.saving.has(t.id), tag = savedFrom(t.id) ? ' · ✓ En tu biblioteca' : busy ? ` · <span data-onprog="${esc(t.id)}">Guardando…</span>` : t.saveUrls ? '' : ' · solo en línea';
-  return `<li class="track${t.id === currentId ? ' playing' : ''}" data-id="${esc(t.id)}">${artHTML(t)}
-    <div class="meta"><div class="txt"><div class="t">${esc(t.title)}</div><div class="a">${esc(t.artist)}${tag}</div></div>
-    <span class="dur">${t.duration ? fmt(t.duration) : ''}</span><button class="more" data-more="${esc(t.id)}" aria-label="Opciones">${I.more}</button></div></li>`;
-}
 function drawOnline(){
-  const el = $('#onRes'); if (S.tab !== 'online' || !el) return;
-  $('#onBack span').textContent = ON.album ? 'Resultados' : 'Biblioteca';
-  $('#onForm').classList.toggle('hidden', !!ON.album);
-  const msg = (h, p, btn = '') => `<div class="empty"><h2>${h}</h2>${p}${btn}</div>`;
-  const retry = '<br><button id="onRetry">Reintentar</button>';
+  const el = $('#ytRes'); if (S.tab !== 'online' || !el) return;
+  const q = (ytKey() && YT.done) || YT.q.trim();
+  const msg = (h, p, btn = '') => `<div class="empty" style="padding-top:36px"><h2>${h}</h2>${p}${btn}</div>`;
+  const link = (txt = 'Buscar en YouTube') => q ? `<div class="row-actions" style="margin-top:14px"><a class="ytgo" href="${esc(ytResults(q))}" target="_blank" rel="noopener">${I.search}${txt}: «${esc(q)}»</a></div>` : '';
+  const change = '<br><button id="ytSetup">Revisar mi clave</button>';
   if (!navigator.onLine) { el.innerHTML = msg('Sin internet', 'Este buscador necesita conexión. La música de tu biblioteca sigue sonando sin internet.'); return; }
-  if (ON.album) {
-    const al = ON.album;
-    el.innerHTML = `<div class="pl-head">${artHTML(al)}<h2>${esc(al.title)}</h2><div class="c">${esc(al.artist)}${al.year ? ' · ' + esc(al.year) : ''}</div></div>` +
-      (al.songs ? (al.songs.length ? `<ul class="list">${al.songs.map(onRow).join('')}</ul>` : msg('Sin canciones', 'Este disco no tiene archivos MP3.'))
-        : ON.albumState === 'error' ? msg('No se pudo abrir', 'Internet Archive no respondió.', retry) : '<div class="empty">Cargando…</div>');
+  if (!ytKey()) { el.innerHTML = link() + msg('Resultados dentro de la app', 'Para ver aquí los videos y sus links, YouTube pide una clave gratis. Se pone una sola vez. Sin ella, el botón de búsqueda abre YouTube.', '<br><button id="ytSetup">Poner mi clave</button>'); return; }
+  if (YT.state === 'idle') { el.innerHTML = msg('Busca en YouTube', 'Escribe una canción o un artista y toca Buscar en el teclado.', '<br><button id="ytSetup" style="background:var(--bg3)">Cambiar mi clave</button>'); return; }
+  if (YT.state === 'loading') { el.innerHTML = '<div class="empty">Buscando…</div>'; return; }
+  if (YT.state === 'error') {
+    el.innerHTML = (YT.err === 'quota' ? msg('Se acabaron las búsquedas de hoy', 'YouTube da 100 búsquedas gratis al día y vuelven mañana. Mientras tanto puedes buscar en YouTube.')
+      : YT.err === 'key' ? msg('YouTube no aceptó la clave', 'Revisa que esté completa y que "YouTube Data API v3" esté activada.', change)
+      : msg('No se pudo buscar', 'Revisa tu internet e inténtalo de nuevo.', '<br><button id="ytRetry">Reintentar</button>')) + link();
     return;
   }
-  const q = ON.q.trim();
-  const yt = q ? `<div class="note" style="text-align:center;margin:18px 16px">¿No está la que buscas? Las canciones de artistas famosos casi nunca están aquí.<br><a href="https://www.youtube.com/results?search_query=${encodeURIComponent(q)}" target="_blank" rel="noopener" style="color:var(--accent);font-weight:600">Buscarla en YouTube</a></div>` : '';
-  if (ON.state === 'idle') { el.innerHTML = msg('Música gratis en internet', 'Busca por canción, artista o género. Son canciones que sus autores comparten gratis: tócalas para escucharlas y, si el autor lo permite, guárdalas con ⋯.'); return; }
-  if (ON.state === 'error') { el.innerHTML = msg('No se pudo buscar', 'Revisa tu internet e inténtalo de nuevo.', retry); return; }
-  let h = '';
-  if (ON.songs.length) h += `<div class="sec-h"><span>Canciones</span><span class="cnt">Audius</span></div><ul class="list">${ON.songs.map(onRow).join('')}</ul>`;
-  if (ON.albums.length) h += `<div class="sec-h"><span>Discos</span><span class="cnt">Internet Archive</span></div><ul class="list">${ON.albums.map(a => `<li class="track" data-onalbum="${esc(a.id)}">${artHTML(a)}<div class="meta"><div class="txt"><div class="t">${esc(a.title)}</div><div class="a">${esc(a.artist)}${a.year ? ' · ' + esc(a.year) : ''}</div></div><span class="chev">${I.chev}</span></div></li>`).join('')}</ul>`;
-  if (ON.state === 'loading') h += '<div class="empty" style="padding:30px">Buscando…</div>';
-  else { if (!h) h = msg('Sin resultados', 'Prueba con menos palabras.'); if (ON.failed.length) h += `<div class="note" style="text-align:center">${ON.failed.join(' y ')} no respondió.</div>`; h += yt; }
-  el.innerHTML = h;
+  el.innerHTML = (YT.items.length ? `<ul class="list">${YT.items.map(v => `<li class="track" data-yt="${esc(v.id)}">
+      <div class="art ytart" style="background-image:url('https://i.ytimg.com/vi/${encodeURIComponent(v.id)}/mqdefault.jpg')"></div>
+      <div class="meta"><div class="txt"><div class="t two">${esc(v.title)}</div><div class="a">${esc(v.channel)}</div></div>
+      <span class="dur">${v.live ? 'En vivo' : v.dur ? ytDur(v.dur) : ''}</span><button class="more" data-ytmenu="${esc(v.id)}" aria-label="Opciones">${I.more}</button></div></li>`).join('')}</ul>` : msg('Sin resultados', 'Prueba con otras palabras.'))
+    + (YT.next && YT.items.length ? `<div class="row-actions" style="margin-top:12px"><button id="ytMore">${YT.more ? 'Cargando…' : 'Ver más'}</button></div>` : '') + link('Abrir en YouTube');
 }
 
-/* ---------- Guardar en la biblioteca ---------- */
-async function fetchBlob(url, onPct){
-  const r = await fetch(url); if (!r.ok) throw new Error('HTTP ' + r.status);
-  const total = +r.headers.get('content-length') || 0, type = (r.headers.get('content-type') || '').split(';')[0];
-  if (/^(text|application\/json)/.test(type)) throw new Error('No es audio');
-  if (!r.body || !r.body.getReader) return r.blob();
-  const rd = r.body.getReader(), parts = []; let got = 0;
-  for (;;) { const {done, value} = await rd.read(); if (done) break; parts.push(value); got += value.length; if (total) onPct(Math.min(99, Math.floor(got / total * 100))); }
-  if (!got) throw new Error('Archivo vacío');
-  return new Blob(parts, {type: /^(audio|video)\//.test(type) ? type : 'audio/mpeg'});
+/* ---------- Un resultado: verlo, abrirlo o llevarse el link ---------- */
+async function copyText(txt){
+  try { await navigator.clipboard.writeText(txt); return true; } catch {}
+  const a = document.createElement('textarea'); a.value = txt; a.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(a); a.select();
+  let ok = false; try { ok = document.execCommand('copy'); } catch {} a.remove(); return ok;
 }
-function saveOnline(id){
-  const have = savedFrom(id); if (have) { toast('Ya la tienes en tu biblioteca'); return Promise.resolve(have.id); }
-  if (ON.saving.has(id)) return ON.saving.get(id);
-  const o = ON.tracks.get(id); if (!o) return Promise.resolve(null);
-  if (!o.saveUrls) { toast('El autor solo permite escucharla en línea'); return Promise.resolve(null); }
-  const p = (async () => {
-    window.__importing = true;
-    try {
-      let blob = null, err;
-      const pct = n => document.querySelectorAll(`[data-onprog="${CSS.escape(id)}"]`).forEach(e => e.textContent = `Guardando ${n}%`);
-      for (const u of o.saveUrls) try { blob = await fetchBlob(u, pct); break; } catch (e) { err = e; }
-      if (!blob) throw err;
-      const fp = await fingerprint(blob), dup = S.tracks.find(t => t.fp === fp);
-      if (dup) { dup.srcId = id; await DB.put('tracks', dup); toast('Ya la tenías en tu biblioteca'); return dup.id; }
-      let cover = null;
-      if (o.coverUrl) try { const c = await fetchBlob(o.coverUrl, () => {}); cover = await shrinkCover(new Blob([c], {type: 'image/jpeg'})); } catch {}
-      if (!cover) { const tg = await readTags(blob); if (tg.cover) cover = await shrinkCover(tg.cover); }
-      const t = {id: uid(), title: o.title, origTitle: o.title, artist: o.artist, album: o.album, cover, fp, duration: o.duration, added: Date.now(), size: blob.size, folderId: null, srcId: id, srcPage: o.page};
-      await saveAudio(t.id, blob); await DB.put('tracks', t); S.tracks.push(t);
-      if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
-      toast('Guardada: ya suena sin internet');
-      return t.id;
-    } catch (e) {
-      console.warn('guardar', e);
-      if (e && e.name === 'QuotaExceededError') toast('No hay espacio en el teléfono');
-      else sheet(`<h4>No se pudo guardar</h4><div class="sub">${esc(o.title)}</div><div class="note" style="text-align:center">Puedes descargarla desde su página y luego subirla con +.</div>
-        <div class="bar"><button class="btn" id="onNo">Cerrar</button><a class="btn accent" style="flex:1;text-decoration:none" href="${esc(o.page)}" target="_blank" rel="noopener">Abrir su página</a></div>`, s => s.querySelector('#onNo').onclick = closeSheet);
-      return null;
-    } finally { ON.saving.delete(id); window.__importing = ON.saving.size > 0; if (S.tab === 'online') drawOnline(); else render(); }
-  })();
-  ON.saving.set(id, p); drawOnline();
-  return p;
-}
-function onlineMenu(id){
-  const t = ON.tracks.get(id); if (!t) return;
-  const have = savedFrom(id);
-  sheet(`<h4>${esc(t.title)}</h4><div class="sub">${esc(t.artist)} · ${esc(t.from)}</div>
-    <button class="opt" data-a="play">${I.play}Escuchar</button>
-    <button class="opt" data-a="next">${I.queueNext}Reproducir a continuación</button>
-    ${have ? '' : t.saveUrls ? `<button class="opt" data-a="save">${I.plus}Guardar en mi biblioteca</button>` : ''}
-    ${have || t.saveUrls ? `<button class="opt" data-a="pl">${I.list}Añadir a playlist</button>` : '<div class="note" style="text-align:center">El autor solo permite escucharla en línea.</div>'}
-    ${t.page ? `<a class="opt" style="color:inherit;text-decoration:none" href="${esc(t.page)}" target="_blank" rel="noopener">${I.chev}Ver su página</a>` : ''}`, s => {
-    s.onclick = e => {
-      const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return; closeSheet();
-      if (a === 'play') playTrack(id, onlineIds(id));
-      if (a === 'next') { if (!S.queue.length) return playTrack(id, [id]); S.queue.splice(S.qi + 1, 0, id); prepareNext(); toast('Sonará a continuación'); }
-      if (a === 'save') saveOnline(id);
-      if (a === 'pl') addToPlaylistMenu([id]);
+function ytSheet(id, play){
+  const v = YT.items.find(x => x.id === id); if (!v) return;
+  const url = ytLink(id);
+  if (play) audio.pause(); // que no suenen dos cosas a la vez
+  sheet(`${play ? `<div class="ytbox"><iframe src="https://www.youtube.com/embed/${encodeURIComponent(id)}?autoplay=1&playsinline=1&rel=0" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" title="${esc(v.title)}"></iframe></div>` : ''}
+    <h4>${esc(v.title)}</h4><div class="sub">${esc(v.channel)}</div>
+    <div class="ytlink" id="ytUrl">${esc(url)}</div>
+    <button class="opt" data-a="copy">${I.list}Copiar link</button>
+    ${navigator.share ? `<button class="opt" data-a="share">${I.upload}Compartir link</button>` : ''}
+    <a class="opt" style="color:inherit;text-decoration:none" href="${esc(url)}" target="_blank" rel="noopener">${I.play}Abrir en YouTube</a>
+    ${play ? '<div class="note" style="text-align:center">El video se detiene si bloqueas la pantalla o cierras esta ventana. Si dice que no está disponible, ábrelo en YouTube.</div>' : `<button class="opt" data-a="play">${I.play}Ver aquí</button>`}
+    <div class="bar"><button class="btn" data-a="close">Cerrar</button></div>`, s => {
+    s.onclick = async e => {
+      const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
+      if (a === 'close') closeSheet();
+      if (a === 'play') ytSheet(id, true);
+      if (a === 'copy') toast(await copyText(url) ? 'Link copiado' : 'Mantén presionado el link para copiarlo');
+      if (a === 'share') navigator.share({title: v.title, url}).catch(() => {});
     };
   });
 }
-function onlineIds(id){ const l = ((ON.album && ON.album.songs) || ON.songs).map(t => t.id); return l.includes(id) ? l : [id]; }
+function ytKeySheet(){
+  sheet(`<h4>Clave gratis de YouTube</h4>
+    <div class="note" style="margin-bottom:12px">Es más fácil en la computadora, y no pide tarjeta:<br>
+      1. Entra a <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener" style="color:var(--accent)">esta página de Google</a> con tu cuenta y crea un proyecto.<br>
+      2. Toca <b>Habilitar</b> en "YouTube Data API v3".<br>
+      3. Ve a <b>Credenciales</b> → <b>Crear credenciales</b> → <b>Clave de API</b>.<br>
+      4. En la clave, limita su uso al sitio web <b>${esc(location.origin)}/*</b> para que nadie más la use.<br>
+      5. Cópiala y pégala aquí.</div>
+    <input class="field" id="ytK" value="${esc(ytKey())}" placeholder="Pega tu clave" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <div class="note" style="margin:0 4px 10px">Se guarda en este equipo. Alcanza para 100 búsquedas al día.</div>
+    <div class="bar"><button class="btn" id="ytKNo">Cancelar</button><button class="btn accent" id="ytKOk">Guardar</button></div>`, s => {
+    s.querySelector('#ytKNo').onclick = closeSheet;
+    s.querySelector('#ytKOk').onclick = () => {
+      const k = s.querySelector('#ytK').value.trim();
+      if (k) localStorage.setItem('ytKey', k); else localStorage.removeItem('ytKey');
+      YT.state = 'idle'; YT.done = ''; closeSheet(); drawOnline(); toast(k ? 'Clave guardada' : 'Clave borrada');
+      if (k && YT.q.trim()) ytSearch();
+    };
+  });
+}
 
 document.addEventListener('click', e => {
   const t = e.target;
   if (t.closest('#openOnline')) return openOnline();
   if (t.closest('#findOnline')) return openOnline(S.query.trim());
   if (S.tab !== 'online') return;
-  if (t.closest('#onBack')) { if (ON.album) { ON.album = null; return drawOnline(); } S.tab = 'library'; return render(); }
-  if (t.closest('#onRetry')) return ON.album ? openAlbum(ON.album.id) : onlineSearch(ON.q);
-  const al = t.closest('[data-onalbum]'); if (al) return openAlbum(al.dataset.onalbum);
+  if (t.closest('#ytBack')) { S.tab = 'library'; return render(); }
+  if (t.closest('#ytSetup')) return ytKeySheet();
+  if (t.closest('#ytRetry')) return ytSearch();
+  if (t.closest('#ytMore')) return ytSearch(true);
+  const m = t.closest('[data-ytmenu]'); if (m) return ytSheet(m.dataset.ytmenu, false);
+  const r = t.closest('[data-yt]'); if (r) return ytSheet(r.dataset.yt, true);
 });
 addEventListener('offline', drawOnline);
-addEventListener('online', () => { if (S.tab === 'online' && ON.q.trim() && !ON.songs.length && !ON.albums.length) onlineSearch(ON.q); else drawOnline(); });
-// Si una canción en línea falla (sin señal, borrada…), avisar
-audio.addEventListener('error', () => {
-  const t = byId(currentId); if (!t || !t.online) return;
-  toast(navigator.onLine ? 'No se pudo reproducir esta canción' : 'Sin internet: esta canción solo suena en línea');
-});
+addEventListener('online', drawOnline);

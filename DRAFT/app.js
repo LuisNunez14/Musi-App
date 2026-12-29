@@ -70,8 +70,7 @@ const DB = {
     }
     return rec;
   },
-  put(store, v){ if (v && v.online) return Promise.resolve(); // las canciones de internet no se guardan solas
-    return this.tx(store, 'readwrite', s => s.put(v)); },
+  put(store, v){ return this.tx(store, 'readwrite', s => s.put(v)); },
   async del(store, id){
     if (store === 'audio') { const rec = await this.tx('audio', 'readonly', s => s.get(id)).catch(() => null); if (rec && rec.parts) for (let i = 0; i < rec.parts; i++) await this.tx('audio', 'readwrite', s => s.delete(id + '#' + i)); }
     return this.tx(store, 'readwrite', s => s.delete(id));
@@ -102,7 +101,6 @@ const S = {
 };
 const coverURLs = new Map();
 function coverURL(t){
-  if (t && t.coverUrl) return t.coverUrl; // resultado de internet
   if (!t || !t.cover) return null;
   if (!coverURLs.has(t.id)) coverURLs.set(t.id, URL.createObjectURL(t.cover));
   return coverURLs.get(t.id);
@@ -111,7 +109,7 @@ function artHTML(t, cls='art'){
   const u = coverURL(t);
   return u ? `<div class="${cls}" style="background-image:url('${u}')"></div>` : `<div class="${cls}">${I.music}</div>`;
 }
-const byId = id => S.tracks.find(t => t.id === id) || S.remote.find(t => t.id === id) || (typeof ON !== 'undefined' ? ON.tracks.get(id) : undefined);
+const byId = id => S.tracks.find(t => t.id === id) || S.remote.find(t => t.id === id);
 
 /* ---------- Lector de etiquetas ID3 (título, artista, portada) ---------- */
 async function readTags(file){
@@ -355,7 +353,6 @@ async function playIndex(i, autoplay = true){
   if (!t) { S.queue.splice(i,1); return playIndex(Math.min(i, S.queue.length-1), autoplay); }
   let url;
   if (pre && pre.id === id) { url = pre.url; pre = null; }   // ya preparada: cambia al instante, sin esperar
-  else if (t.online) url = t.url;
   else {
     const rec = await DB.get('audio', id);
     if (!rec) return toast('No se encontró el archivo');
@@ -364,8 +361,6 @@ async function playIndex(i, autoplay = true){
   if (currentURL && currentURL !== url) URL.revokeObjectURL(currentURL);
   currentURL = url;
   currentId = id;
-  // Con la instrumental encendida, iOS y Chrome dejan muda la música de otra página si no se pide así
-  if (t.online && typeof VX !== 'undefined' && VX.on) audio.crossOrigin = 'anonymous'; else audio.removeAttribute('crossorigin');
   audio.src = currentURL;
   if (autoplay) { try { await audio.play(); } catch (e) { console.warn(e); } }
   saveLast();
@@ -394,7 +389,6 @@ async function prepareNext(){
   const id = upcomingId();
   if (!id || id === currentId) return;
   if (pre && pre.id === id) return;
-  if (byId(id)?.online) return;
   const rec = await DB.get('audio', id).catch(() => null);
   if (!rec) return;
   if (pre) URL.revokeObjectURL(pre.url);
@@ -566,11 +560,11 @@ function render(){
         <div class="row-actions"><button id="playAll">${I.play}Reproducir todo</button><button id="shuffleAll">${I.shuffle}Aleatorio</button></div>`;
       if (q) {
         const list = filtered(sortedTracks());
-        body += `<ul class="list">${list.map(trackRow).join('')}</ul>${!list.length ? '<div class="empty" style="padding-bottom:20px">No está en tu biblioteca</div>' : ''}<div class="row-actions" style="margin-top:12px"><button id="findOnline">${I.search}Buscar «${esc(q)}» en internet</button></div>`;
+        body += `<ul class="list">${list.map(trackRow).join('')}</ul>${!list.length ? '<div class="empty" style="padding-bottom:20px">No está en tu biblioteca</div>' : ''}<div class="row-actions" style="margin-top:12px"><button id="findOnline">${I.search}Buscar «${esc(q)}» en YouTube</button></div>`;
       } else {
         const loose = folderTracks(null).concat(S.tracks.filter(t => t.folderId && !S.folders.some(f => f.id === t.folderId)));
         const heardN = S.remote.length, sharing = localStorage.getItem('devHosting') === '1';
-        body += `<ul class="list" style="margin-top:4px"><li class="track folder-row" id="openOnline"><div class="art fic">${I.search}</div><div class="meta"><div class="txt"><div class="t">Buscar en internet</div><div class="a">Música gratis para escuchar o guardar</div></div><span class="chev">${I.chev}</span></div></li><li class="track folder-row" id="openDevices"><div class="art fic">${I.phone}</div><div class="meta"><div class="txt"><div class="t">Dispositivos</div><div class="a">${sharing ? 'Compartiendo tu música · ' : ''}${heardN ? heardN + ' escuchada' + (heardN === 1 ? '' : 's') + ' de otros equipos' : 'Escucha la música de tus otros equipos'}</div></div><span class="chev">${I.chev}</span></div></li></ul>
+        body += `<ul class="list" style="margin-top:4px"><li class="track folder-row" id="openOnline"><div class="art fic">${I.search}</div><div class="meta"><div class="txt"><div class="t">Buscar en YouTube</div><div class="a">Encuentra canciones y sus links</div></div><span class="chev">${I.chev}</span></div></li><li class="track folder-row" id="openDevices"><div class="art fic">${I.phone}</div><div class="meta"><div class="txt"><div class="t">Dispositivos</div><div class="a">${sharing ? 'Compartiendo tu música · ' : ''}${heardN ? heardN + ' escuchada' + (heardN === 1 ? '' : 's') + ' de otros equipos' : 'Escucha la música de tus otros equipos'}</div></div><span class="chev">${I.chev}</span></div></li></ul>
         <div class="sec-h"><span>Carpetas</span><button id="newFolder">${I.plus}Nueva carpeta</button></div>
           <ul class="list">${sortedFolders().map(f => {
             const c = S.tracks.filter(t => t.folderId === f.id).length;
@@ -580,7 +574,7 @@ function render(){
           <ul class="list">${sortList(loose).map(trackRow).join('')}</ul>
           <div class="note" style="text-align:center;margin:16px">${S.tracks.length} canciones en total</div>`;
       }
-    } else body = emptyHTML() + `<ul class="list"><li class="track folder-row" id="openOnline"><div class="art fic">${I.search}</div><div class="meta"><div class="txt"><div class="t">Buscar en internet</div><div class="a">Música gratis para escuchar o guardar</div></div><span class="chev">${I.chev}</span></div></li><li class="track folder-row" id="openDevices"><div class="art fic">${I.phone}</div><div class="meta"><div class="txt"><div class="t">Dispositivos</div><div class="a">Escucha la música de tus otros equipos</div></div><span class="chev">${I.chev}</span></div></li></ul>`;
+    } else body = emptyHTML() + `<ul class="list"><li class="track folder-row" id="openOnline"><div class="art fic">${I.search}</div><div class="meta"><div class="txt"><div class="t">Buscar en YouTube</div><div class="a">Encuentra canciones y sus links</div></div><span class="chev">${I.chev}</span></div></li><li class="track folder-row" id="openDevices"><div class="art fic">${I.phone}</div><div class="meta"><div class="txt"><div class="t">Dispositivos</div><div class="a">Escucha la música de tus otros equipos</div></div><span class="chev">${I.chev}</span></div></li></ul>`;
     v.innerHTML = installTip() + body;
   }
   else if (S.tab === 'playlists' && S.openPl) {
@@ -627,7 +621,6 @@ function renderSelBar(){
 }
 function exitSelect(){ S.selectMode = false; S.selected.clear(); render(); }
 function visibleIds(){
-  if (S.tab === 'online') return ((ON.album && ON.album.songs) || ON.songs).map(t => t.id);
   if (S.tab === 'playlists' && S.openPl) { const pl = S.playlists.find(p => p.id === S.openPl); return pl ? pl.trackIds.filter(byId) : []; }
   if (S.openFolder) return filtered(folderTracks(S.openFolder)).map(t => t.id);
   if (S.query.trim()) return filtered(sortedTracks()).map(t => t.id);
@@ -827,7 +820,6 @@ function confirmSheet(title, sub, okLabel, cb){
 }
 function trackMenu(id){
   const t = byId(id); if (!t) return;
-  if (t.online) return onlineMenu(id);
   const inPl = S.tab === 'playlists' && S.openPl;
   sheet(`<h4>${esc(t.title)}</h4><div class="sub">${esc(t.artist)}</div>
     <button class="opt" data-a="next">${I.queueNext}Reproducir a continuación</button>
@@ -873,7 +865,6 @@ function editTrack(t){
 function displayMode(){ return localStorage.getItem('displayMode') || 'song'; }
 const songArtCache = new Map();
 async function songArt(t){
-  if (t.coverUrl) return t.coverUrl;
   const key = t.id + ':' + (t.cover ? t.cover.size : 'gen') + ':' + t.title;
   if (songArtCache.has(key)) return songArtCache.get(key);
   const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d');
@@ -923,11 +914,7 @@ async function deleteTrack(id, quiet){
   if (currentId === id) { audio.pause(); audio.removeAttribute('src'); currentId = null; updateNowPlaying(); }
   if (!quiet) { render(); toast('Canción borrada'); }
 }
-async function addToPlaylistMenu(ids){
-  if (ids.some(id => byId(id)?.online)) { // primero hay que guardarla en la biblioteca
-    const out = []; for (const id of ids) { const x = byId(id)?.online ? await saveOnline(id) : id; if (x) out.push(x); }
-    ids = out; if (!ids.length) return;
-  }
+function addToPlaylistMenu(ids){
   sheet(`<h4>Añadir a playlist</h4>
     <button class="opt" data-new="1">${I.plus}Nueva playlist</button>
     ${S.playlists.map(p => `<button class="opt" data-p="${p.id}">${I.list}${esc(p.name)}</button>`).join('')}`, s => {
