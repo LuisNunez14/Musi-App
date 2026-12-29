@@ -59,9 +59,8 @@ function openOnline(q){
   if (q) ytSearch(); else setTimeout(() => $('#ytQ') && $('#ytQ').focus(), 50);
 }
 function renderOnline(){
-  $('#viewTitle').textContent = 'YouTube';
-  $('#view').innerHTML = `<button class="back" id="ytBack">${I.back}Biblioteca</button>
-    <form class="search" id="ytForm" action="#">${I.search}<input id="ytQ" type="search" enterkeyhint="search" autocomplete="off" placeholder="Buscar música en YouTube" value="${esc(YT.q)}"></form>
+  $('#viewTitle').textContent = 'Buscar';
+  $('#view').innerHTML = `<form class="search" id="ytForm" action="#">${I.search}<input id="ytQ" type="search" enterkeyhint="search" autocomplete="off" placeholder="Buscar música en YouTube" value="${esc(YT.q)}"></form>
     <div id="ytRes"></div>`;
   $('#ytForm').onsubmit = e => { e.preventDefault(); $('#ytQ').blur(); YT.q = $('#ytQ').value; ytSearch(); };
   $('#ytQ').oninput = e => { YT.q = e.target.value; if (!ytKey()) drawOnline(); };
@@ -140,10 +139,8 @@ function ytKeySheet(){
 
 document.addEventListener('click', e => {
   const t = e.target;
-  if (t.closest('#openOnline')) return openOnline();
   if (t.closest('#findOnline')) return openOnline(S.query.trim());
   if (S.tab !== 'online') return;
-  if (t.closest('#ytBack')) { S.tab = 'library'; return render(); }
   if (t.closest('#ytSetup')) return ytKeySheet();
   if (t.closest('#ytRetry')) return ytSearch();
   if (t.closest('#ytMore')) return ytSearch(true);
