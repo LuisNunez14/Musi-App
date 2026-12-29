@@ -3,6 +3,7 @@
 
 /* ---------- Iconos SVG ---------- */
 const I = {
+  library:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v16M9 4v16"/><path d="m14 4.6 5.6 14.9"/></svg>',
   music:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 18.5a3 3 0 1 1-2-2.83V5.5l12-2.5v13a3 3 0 1 1-2-2.83V7.3l-8 1.7v9.5z"/></svg>',
   list:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h10M4 18h7"/><circle cx="18" cy="17" r="2.5" fill="currentColor" stroke="none"/><path d="M20.5 17V10"/></svg>',
   gear:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
@@ -366,6 +367,7 @@ async function playIndex(i, autoplay = true){
   saveLast();
   updateNowPlaying();
   highlightPlaying();
+  if (S.tab === 'music') openPlayer();
   prepareNext();
   setupMediaSession(); // iOS a veces olvida los botones al cambiar de canción
 }
@@ -531,11 +533,22 @@ function installTip(){
     Antes, cambia el nombre y el ícono en <b>Ajustes</b>. Sube tu música <b>después</b> de instalarla: la app instalada tiene su propio almacenamiento.</div>`;
 }
 
+// Barra de abajo: "Música" es el reproductor; está activa mientras esté abierto
+function syncTabs(){
+  const on = $('#player').classList.contains('open') ? 'music' : S.tab === 'devices' ? 'library' : S.tab;
+  document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === on));
+}
+function renderMusic(){ // solo se ve si no hay ninguna canción puesta
+  $('#viewTitle').textContent = 'Música';
+  $('#view').innerHTML = S.tracks.length
+    ? `<div class="empty"><div class="big-ic">${I.music}</div><h2>No hay nada sonando</h2>Elige una canción en tu Biblioteca o empieza con todas.</div>
+      <div class="row-actions"><button id="playAll">${I.play}Reproducir todo</button><button id="shuffleAll">${I.shuffle}Aleatorio</button></div>`
+    : emptyHTML();
+}
 function render(){
   document.title = appName();
   const v = $('#view'), acts = $('#topActions');
-  const tabOn = S.tab === 'devices' || S.tab === 'online' ? 'library' : S.tab;
-  document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === tabOn));
+  syncTabs();
   acts.innerHTML = '';
   if (S.tab === 'library' && S.openFolder) {
     const f = S.folders.find(x => x.id === S.openFolder);
@@ -564,7 +577,7 @@ function render(){
       } else {
         const loose = folderTracks(null).concat(S.tracks.filter(t => t.folderId && !S.folders.some(f => f.id === t.folderId)));
         const heardN = S.remote.length, sharing = localStorage.getItem('devHosting') === '1';
-        body += `<ul class="list" style="margin-top:4px"><li class="track folder-row" id="openOnline"><div class="art fic">${I.search}</div><div class="meta"><div class="txt"><div class="t">Buscar en YouTube</div><div class="a">Encuentra canciones y sus links</div></div><span class="chev">${I.chev}</span></div></li><li class="track folder-row" id="openDevices"><div class="art fic">${I.phone}</div><div class="meta"><div class="txt"><div class="t">Dispositivos</div><div class="a">${sharing ? 'Compartiendo tu música · ' : ''}${heardN ? heardN + ' escuchada' + (heardN === 1 ? '' : 's') + ' de otros equipos' : 'Escucha la música de tus otros equipos'}</div></div><span class="chev">${I.chev}</span></div></li></ul>
+        body += `<ul class="list" style="margin-top:4px"><li class="track folder-row" id="openDevices"><div class="art fic">${I.phone}</div><div class="meta"><div class="txt"><div class="t">Dispositivos</div><div class="a">${sharing ? 'Compartiendo tu música · ' : ''}${heardN ? heardN + ' escuchada' + (heardN === 1 ? '' : 's') + ' de otros equipos' : 'Escucha la música de tus otros equipos'}</div></div><span class="chev">${I.chev}</span></div></li></ul>
         <div class="sec-h"><span>Carpetas</span><button id="newFolder">${I.plus}Nueva carpeta</button></div>
           <ul class="list">${sortedFolders().map(f => {
             const c = S.tracks.filter(t => t.folderId === f.id).length;
@@ -574,7 +587,7 @@ function render(){
           <ul class="list">${sortList(loose).map(trackRow).join('')}</ul>
           <div class="note" style="text-align:center;margin:16px">${S.tracks.length} canciones en total</div>`;
       }
-    } else body = emptyHTML() + `<ul class="list"><li class="track folder-row" id="openOnline"><div class="art fic">${I.search}</div><div class="meta"><div class="txt"><div class="t">Buscar en YouTube</div><div class="a">Encuentra canciones y sus links</div></div><span class="chev">${I.chev}</span></div></li><li class="track folder-row" id="openDevices"><div class="art fic">${I.phone}</div><div class="meta"><div class="txt"><div class="t">Dispositivos</div><div class="a">Escucha la música de tus otros equipos</div></div><span class="chev">${I.chev}</span></div></li></ul>`;
+    } else body = emptyHTML() + `<ul class="list"><li class="track folder-row" id="openDevices"><div class="art fic">${I.phone}</div><div class="meta"><div class="txt"><div class="t">Dispositivos</div><div class="a">Escucha la música de tus otros equipos</div></div><span class="chev">${I.chev}</span></div></li></ul>`;
     v.innerHTML = installTip() + body;
   }
   else if (S.tab === 'playlists' && S.openPl) {
@@ -599,6 +612,7 @@ function render(){
   }
   else if (S.tab === 'devices') renderDevices();
   else if (S.tab === 'online') renderOnline();
+  else if (S.tab === 'music') renderMusic();
   else if (S.tab === 'settings') renderSettings();
   renderSelBar();
   highlightPlaying();
@@ -610,7 +624,7 @@ function sortRow(){
 function selectBtn(){ return `<button id="selBtn">${S.selectMode ? 'Listo' : 'Seleccionar'}</button>`; }
 function renderSelBar(){
   let bar = $('#selBar');
-  const show = S.selectMode && S.tab !== 'online' && S.tab !== 'settings';
+  const show = S.selectMode && S.tab !== 'online' && S.tab !== 'music' && S.tab !== 'settings';
   if (!show) { bar && bar.remove(); return; }
   if (!bar) { bar = document.createElement('div'); bar.id = 'selBar'; bar.className = 'selbar'; document.body.appendChild(bar); }
   const n = S.selected.size;
@@ -1001,7 +1015,10 @@ function syncModes(){
 }
 document.querySelector('.tabbar').addEventListener('click', e => {
   const b = e.target.closest('[data-tab]'); if (!b) return;
-  if (S.tab === b.dataset.tab) { S.openPl = null; S.openFolder = null; }
+  const wasOpen = $('#player').classList.contains('open');
+  if (b.dataset.tab === 'music' && currentId) return wasOpen ? closePlayer() : openPlayer();
+  if (wasOpen) closePlayer();
+  else if (S.tab === b.dataset.tab) { S.openPl = null; S.openFolder = null; }
   S.selectMode = false; S.selected.clear(); S.query = '';
   S.tab = b.dataset.tab; render(); $('#view').scrollTop = 0;
 });
@@ -1102,8 +1119,8 @@ seek.addEventListener('change', () => { const d = audio.duration || 0; if (d) au
 
 function applySleepMode(){ const on = localStorage.getItem('sleepMode') === '1'; $('#player').classList.toggle('sleep', on); document.documentElement.classList.toggle('sleepon', on && $('#player').classList.contains('open')); $('#btnSleepMode').classList.toggle('on', on); document.querySelector('meta[name=theme-color]')?.setAttribute('content', on && $('#player').classList.contains('open') ? '#000000' : '#111114'); }
 $('#btnSleepMode').onclick = e => { e.stopPropagation(); localStorage.setItem('sleepMode', localStorage.getItem('sleepMode') === '1' ? '0' : '1'); applySleepMode(); toast(localStorage.getItem('sleepMode') === '1' ? 'Modo dormir activado' : 'Modo dormir apagado'); };
-function openPlayer(){ if (currentId) { $('#player').classList.add('open'); applySleepMode(); } }
-function closePlayer(){ $('#player').classList.remove('open'); applySleepMode(); }
+function openPlayer(){ if (currentId) { $('#player').classList.add('open'); applySleepMode(); syncTabs(); } }
+function closePlayer(){ $('#player').classList.remove('open'); applySleepMode(); if (S.tab === 'music') { S.tab = 'library'; render(); } else syncTabs(); }
 // Deslizar hacia abajo para cerrar el reproductor
 (() => {
   let y0 = null; const p = $('#player');

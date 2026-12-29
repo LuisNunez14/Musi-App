@@ -240,3 +240,10 @@ html.sleepon,html.sleepon body{background:#000}
 .ytbox{aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#000;margin-bottom:6px}
 .ytbox iframe{width:100%;height:100%;border:0;display:block}
 .ytlink{background:var(--bg3);border-radius:10px;padding:10px 12px;font-size:13px;color:var(--muted);text-align:center;word-break:break-all;-webkit-user-select:text;user-select:text;margin-bottom:6px}
+
+/* v28: barra de 5 ventanas, visible también con el reproductor abierto */
+.tabbar{z-index:41}
+.player-inner{padding-bottom:calc(var(--tab-h) + var(--tab-pad) + 14px)}
+.player-art{max-width:min(420px, calc(100vh - var(--safe-t) - var(--safe-b) - 500px));min-width:120px}
+html.sleepon .tabbar{background:#000;border-top-color:#111}
+html.sleepon .tabbar button,html.sleepon .tabbar button.active{color:#55555c}
