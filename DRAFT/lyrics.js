@@ -103,6 +103,7 @@ function toggleNoVocals(){
   }
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return toast('Este equipo no permite la instrumental');
+  if (byId(currentId)?.online) return toast('Guarda la canción en tu biblioteca para usar la instrumental');
   try {
     const ctx = VX.ctx = new AC();
     const src = ctx.createMediaElementSource(audio);
