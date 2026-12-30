@@ -183,7 +183,7 @@ html.sleepon,html.sleepon body{background:#000}
 @keyframes up{from{transform:translateY(100%)}}
 @keyframes fade{from{opacity:0}}
 
-.toast{position:fixed;left:50%;top:calc(var(--safe-t) + 14px);transform:translate(-50%,-150%);background:rgba(50,50,58,.97);padding:11px 18px;border-radius:999px;font-size:14px;font-weight:600;z-index:80;transition:transform .3s;max-width:90%;text-align:center}
+.toast{position:fixed;left:50%;top:calc(var(--safe-t) + 14px);transform:translate(-50%,calc(-150% - var(--safe-t) - 20px));background:rgba(50,50,58,.97);padding:11px 18px;border-radius:999px;font-size:14px;font-weight:600;z-index:80;transition:transform .3s;max-width:90%;text-align:center}
 .toast.show{transform:translate(-50%,0)}
 
 .progress-import{margin:0 16px 10px;background:var(--bg2);border-radius:12px;padding:12px;font-size:14px}

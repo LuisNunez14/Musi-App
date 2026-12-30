@@ -17,13 +17,19 @@
 /* iPhone (app instalada): a veces la pantalla útil termina antes del borde de abajo y queda una franja negra.
    Medimos ese hueco y estiramos la app hasta el borde. */
 (function(){
+  // iOS (error de WebKit 237961): la página mide menos que la pantalla. innerHeight a veces da el alto completo, así que se usa clientHeight.
   const fix = () => {
-    const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
     let gap = 0;
-    if (standalone && innerWidth < innerHeight) gap = Math.max(0, Math.min(80, screen.height - innerHeight));
+    if (navigator.standalone === true && innerWidth < innerHeight) {
+      const d = Math.round(Math.max(screen.height, screen.width) - document.documentElement.clientHeight);
+      if (d > 0 && d <= 80) gap = d;
+    }
     document.documentElement.style.setProperty('--gap', gap + 'px');
   };
-  fix(); addEventListener('resize', fix); addEventListener('orientationchange', () => setTimeout(fix, 300));
+  const later = () => { fix(); setTimeout(fix, 300); setTimeout(fix, 1200); };
+  later();
+  for (const ev of ['load', 'pageshow', 'resize', 'orientationchange']) addEventListener(ev, later);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) later(); });
 })();
 </script>
 <script>
