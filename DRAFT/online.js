@@ -1,5 +1,5 @@
 /* Buscar: encuentra la canción (foto, artista, disco), su letra y un enlace a YouTube. No pide clave ni cuenta.
-   Fuente: catálogo de Apple Music (iTunes Search); si no responde, MusicBrainz. La letra sale de LRCLIB (lyrics.js).
+   Fuentes: Apple Music (menos en iPhone), Deezer, MusicBrainz y LRCLIB, en ese orden hasta que una responda. La letra sale de LRCLIB (lyrics.js).
    Debajo, "Mis enlaces": páginas que añade el usuario. Se guardan en su equipo. */
 'use strict';
 
@@ -14,44 +14,63 @@ async function getJSON(url){
   try { const r = await fetch(url, {signal: c.signal, credentials: 'omit'}); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); }
   finally { clearTimeout(to); }
 }
-let jpN = 0;
-function getJSONP(url){ // la forma que documenta Apple para páginas web, por si el navegador bloquea la primera
+// Deezer solo responde a páginas web en forma de script. Se carga en un marco aislado, sin acceso a la app ni a la música guardada.
+function getSandboxed(url){
   return new Promise((res, rej) => {
-    const cb = 'itunesCB' + (++jpN), s = document.createElement('script');
-    const end = (f, v) => { clearTimeout(to); s.remove(); window[cb] = () => {}; f(v); };
-    const to = setTimeout(() => end(rej, new Error('sin respuesta')), 9000);
-    window[cb] = d => end(res, d); s.onerror = () => end(rej, new Error('bloqueado'));
-    s.src = url + '&callback=' + cb; document.head.appendChild(s);
+    const f = document.createElement('iframe'); f.setAttribute('sandbox', 'allow-scripts'); f.style.display = 'none';
+    const end = (fn, v) => { clearTimeout(to); removeEventListener('message', got); f.remove(); fn(v); };
+    const got = e => { if (e.source !== f.contentWindow || !e.data) return; e.data.ok ? end(res, e.data.ok) : end(rej, new Error('bloqueado')); };
+    const to = setTimeout(() => end(rej, new Error('sin respuesta')), 8000);
+    addEventListener('message', got);
+    f.srcdoc = `<script>function cb(d){parent.postMessage({ok:d},'*')}<\/script><script src="${esc(url)}" onerror="parent.postMessage({bad:1},'*')"><\/script>`;
+    document.body.appendChild(f);
   });
 }
 async function findApple(q){
   const url = 'https://itunes.apple.com/search?media=music&entity=song&limit=30&term=' + encodeURIComponent(q);
-  const j = await getJSON(url).catch(() => getJSONP(url));
+  const j = await getJSON(url);
   return (j.results || []).filter(x => x.trackName).map(x => {
     const art = webURL(x.artworkUrl100);
     return {id: 'a' + x.trackId, title: x.trackName, artist: x.artistName || '', album: x.collectionName || '', year: (x.releaseDate || '').slice(0, 4), genre: x.primaryGenreName || '',
-      duration: (x.trackTimeMillis || 0) / 1000, thumb: art, cover: art.replace(/\/100x100bb\./, '/600x600bb.'), page: webURL(x.trackViewUrl)};
+      duration: (x.trackTimeMillis || 0) / 1000, thumb: art, cover: art.replace(/\/100x100bb\./, '/600x600bb.'), page: webURL(x.trackViewUrl), src: 'Apple Music'};
+  });
+}
+async function findDeezer(q){
+  const j = await getSandboxed('https://api.deezer.com/search?limit=30&output=jsonp&callback=cb&q=' + encodeURIComponent(q));
+  if (j.error) throw new Error(j.error.message || 'error');
+  return (Array.isArray(j.data) ? j.data : []).filter(x => x && x.title).map(x => {
+    const al = x.album || {}, small = webURL(al.cover_medium);
+    return {id: 'd' + x.id, title: String(x.title), artist: String((x.artist || {}).name || ''), album: String(al.title || ''), year: '', genre: '', duration: +x.duration || 0, thumb: small, cover: webURL(al.cover_xl) || small, page: webURL(x.link), src: 'Deezer'};
   });
 }
 async function findMB(q){
   const words = q.replace(/[^\p{L}\p{N}\s]/gu, ' ').trim(); if (!words) return [];
-  const j = await getJSON('https://musicbrainz.org/ws/2/recording?fmt=json&limit=25&query=' + encodeURIComponent(words));
+  const url = 'https://musicbrainz.org/ws/2/recording?fmt=json&limit=25&query=' + encodeURIComponent(words);
+  const j = await getJSON(url).catch(() => new Promise(r => setTimeout(r, 1300)).then(() => getJSON(url))); // a veces está ocupado: un segundo intento
   return (j.recordings || []).map(x => {
     const r = (x.releases || [])[0], art = r ? 'https://coverartarchive.org/release/' + encodeURIComponent(r.id) + '/front-' : '';
     return {id: 'm' + x.id, title: x.title, artist: (x['artist-credit'] || []).map(a => a.name + (a.joinphrase || '')).join(''), album: r ? r.title : '', year: (x['first-release-date'] || '').slice(0, 4), genre: '',
       duration: (x.length || 0) / 1000, thumb: art && art + '250', cover: art && art + '500', page: ''};
   });
 }
+async function findLrc(q){ // último recurso: el catálogo de letras (sin foto)
+  const seen = new Set();
+  return (await lrclibSearch({title: q})).filter(x => { const k = normName(x.trackName + '|' + x.artistName); return x.trackName && !seen.has(k) && seen.add(k); })
+    .map(x => ({id: 'l' + x.id, title: x.trackName, artist: x.artistName || '', album: x.albumName || '', year: '', genre: '', duration: x.duration || 0, thumb: '', cover: '', page: ''}));
+}
+// En iPhone, Apple no responde a las páginas web (manda a la app Música), así que ahí se empieza por Deezer
+const onIPhone = /iPhone|iPod/.test(navigator.userAgent);
+const SOURCES = [...(onIPhone ? [] : [['Apple', findApple]]), ['Deezer', findDeezer], ['MusicBrainz', findMB], ['LRCLIB', findLrc]];
 async function findSongs(){
   const q = FN.q.trim(); if (!q) return;
   const seq = ++FN.seq; FN.song = null;
   if (!navigator.onLine) return drawOnline();
   FN.items = []; FN.state = 'loading'; FN.done = q; drawOnline();
-  let list = null;
-  try { list = await findApple(q); } catch (e) { console.warn('Apple', e); }
-  if (seq !== FN.seq) return;
-  if (!list || !list.length) try { list = await findMB(q); } catch (e) { console.warn('MusicBrainz', e); }
-  if (seq !== FN.seq) return;
+  let list = null; FN.why = [];
+  for (const [name, find] of SOURCES) {
+    try { const l = await find(q); if (seq !== FN.seq) return; list = l; if (l.length) break; }
+    catch (e) { console.warn(name, e); if (seq !== FN.seq) return; FN.why.push(name + ': ' + (e.name === 'AbortError' ? 'sin respuesta' : e.message)); }
+  }
   FN.items = list || []; FN.state = list ? 'done' : 'error'; drawOnline();
 }
 async function songLyrics(s){
@@ -122,7 +141,7 @@ function drawOnline(){
   let h;
   if (!navigator.onLine) h = msg('Sin internet', 'Este buscador necesita conexión. La música de tu biblioteca sigue sonando sin internet.');
   else if (FN.state === 'loading') h = '<div class="empty">Buscando…</div>';
-  else if (FN.state === 'error') h = msg('No se pudo buscar', 'Revisa tu internet e inténtalo de nuevo.', '<br><button id="fnRetry">Reintentar</button>');
+  else if (FN.state === 'error') h = msg('No se pudo buscar', 'Revisa tu internet e inténtalo de nuevo.', `<br><button id="fnRetry">Reintentar</button><div class="note" style="margin-top:16px">${esc(FN.why.join(' · '))}</div>`);
   else if (FN.state === 'idle') h = msg('Busca una canción', 'Verás su foto, artista, letra y un enlace a YouTube.');
   else h = (FN.items.length ? `<ul class="list">${FN.items.map(s => `<li class="track" data-song="${esc(s.id)}">${bgArt(s.thumb)}<div class="meta"><div class="txt"><div class="t">${esc(s.title)}</div><div class="a">${esc([s.artist, s.album].filter(Boolean).join(' · '))}</div></div><span class="dur">${s.duration ? fmt(s.duration) : ''}</span><span class="chev">${I.chev}</span></div></li>`).join('')}</ul>`
     : msg('Sin resultados', 'Prueba con menos palabras, o búscala en YouTube.', `<br><a class="ytgo" href="${esc(ytLink({title: FN.done}))}" target="_blank" rel="noopener">Buscar en YouTube</a>`));
@@ -134,7 +153,7 @@ function songHTML(s){
     : ly === 'error' ? '<div class="note">No se pudo cargar la letra. <button id="fnLy" style="color:var(--accent);font-weight:600">Reintentar</button></div>' : `<div class="fn-ly">${esc(ly.text)}</div><div class="note">${esc(ly.name)} · LRCLIB</div>`;
   return `<button class="back" id="fnBack">${I.back}Resultados</button>
     <div class="pl-head fn-head">${bgArt(s.cover)}<h2>${esc(s.title)}</h2><div class="fn-artist">${esc(s.artist)}</div><div class="c">${esc([s.album, s.year, s.genre, s.duration ? fmt(s.duration) : ''].filter(Boolean).join(' · '))}</div>
-      ${s.page ? `<a class="fn-apple" href="${esc(s.page)}" target="_blank" rel="noopener">Ver en Apple Music</a>` : ''}</div>
+      ${s.page ? `<a class="fn-apple" href="${esc(s.page)}" target="_blank" rel="noopener">Ver en ${esc(s.src)}</a>` : ''}</div>
     <div class="fn-yt"><div class="k">Enlace de YouTube</div><a href="${esc(url)}" target="_blank" rel="noopener">Ver «${esc(s.title)}» en YouTube</a>
       <div class="row-actions" style="padding:10px 0 0"><button data-copy="${esc(url)}" data-ok="Enlace copiado">Copiar enlace</button><button data-copy="${esc(songName(s))}" data-ok="Nombre copiado">Copiar nombre</button></div></div>
     <div class="sec-h"><span>Letra</span></div><div style="padding:0 16px">${lyr}</div>`;
