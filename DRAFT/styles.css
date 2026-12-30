@@ -264,3 +264,7 @@ html.full,html.full body{height:var(--H)}
 html.full .player,html.full .sheet-wrap{bottom:auto;height:var(--H)}
 html.full .tabbar{bottom:auto;top:calc(var(--H) - var(--tab-h) - var(--tab-pad))}
 html.full .mini,html.full .selbar{bottom:auto;top:calc(var(--H) - var(--tab-h) - var(--tab-pad) - 6px - var(--mini-h))}
+
+/* v32: iconos centrados entre el borde de la barra y la barra blanca del iPhone */
+:root{--tab-low:max(0px, calc(env(safe-area-inset-bottom) - 20px))}
+.tabbar{padding-bottom:var(--tab-low)}
