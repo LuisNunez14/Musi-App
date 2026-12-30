@@ -673,6 +673,29 @@ function folderMenu(f){
   });
 }
 
+/* ---------- Actualizar la app (botón en Ajustes) ---------- */
+const APP_VERSION = 32; // igual que VERSION en sw.js
+async function updateApp(){
+  const btn = $('#appUpd'); if (!btn || btn.disabled) return;
+  if (!navigator.onLine) return toast('Necesitas internet para actualizar');
+  if (window.__importing) return toast('Espera a que terminen de guardarse las canciones');
+  btn.disabled = true; btn.textContent = 'Buscando…';
+  const done = m => { const b = $('#appUpd'); if (b) { b.disabled = false; b.textContent = 'Actualizar la app'; } toast(m); };
+  try {
+    const c = new AbortController(), to = setTimeout(() => c.abort(), 12000);
+    const res = await fetch('sw.js', {cache:'no-store', signal:c.signal}); if (!res.ok) throw new Error('HTTP ' + res.status);
+    const m = /VERSION = 'mimusica-v(\d+)'/.exec(await res.text()); clearTimeout(to);
+    if (!m) throw new Error('versión desconocida');
+    await applyBranding();
+    if (+m[1] === APP_VERSION) return done('Ya tienes la última versión');
+    btn.textContent = 'Actualizando…';
+    sessionStorage.setItem('swReload', Date.now()); // evita que la página se recargue dos veces
+    const reg = await navigator.serviceWorker?.getRegistration();
+    if (reg) { await reg.update().catch(() => {}); for (let i = 0; i < 40 && (reg.installing || reg.waiting); i++) await new Promise(r => setTimeout(r, 200)); }
+    saveLast(); localStorage.setItem('justUpdated', '1'); location.reload();
+  } catch (e) { console.warn('actualizar', e); done('No se pudo actualizar. Inténtalo luego.'); }
+}
+
 /* ---------- Ajustes: nombre, ícono y color ---------- */
 const ACCENTS = ['#ff4d6d','#ff8a00','#ffd60a','#30d158','#64d2ff','#0a84ff','#bf5af2','#ff375f','#ffffff'];
 function appName(){ return localStorage.getItem('appName') || 'Mi Música'; }
@@ -685,6 +708,10 @@ async function renderSettings(){
   try { const e = await navigator.storage.estimate(); usage = `${(e.usage/1048576).toFixed(0)} MB usados`; } catch {}
   const totalMB = S.tracks.reduce((s,t)=>s+(t.size||0),0)/1048576;
   $('#view').innerHTML = `
+  <div class="group"><h3>Versión</h3><div class="card">
+    <div class="item"><span class="lbl">Versión instalada</span><span class="val">${APP_VERSION}</span></div>
+    <button class="item" id="appUpd" style="width:100%;color:var(--accent);font-weight:600;justify-content:center">Actualizar la app</button></div>
+    <p class="note">Trae los últimos cambios de la app. Tu música no se toca.</p></div>
   <div class="group"><h3>App en pantalla de inicio</h3>
     <div class="card">
       <div class="icon-edit"><div class="icon-prev" id="iconPrev" style="background-image:url('${icon}')"></div>
@@ -694,7 +721,13 @@ async function renderSettings(){
         ${folderName ? `<button class="item btn" id="saveLogo" style="width:100%;border-radius:0;justify-content:center;color:var(--accent)">Guardar logo y nombre en la carpeta</button>` : ''}` : ''}
       <div class="item"><span class="lbl">Nombre</span><input type="text" id="nameIn" maxlength="30" value="${esc(appName())}"></div>
     </div>
-    <p class="note">Si no eliges un ícono aquí, la app usa el archivo <b>logo.png</b> de su carpeta: cámbialo por tu logo y vuelve a publicar.<br>El nombre y el ícono se aplican al <b>agregar</b> la app a tu pantalla de inicio. Si ya la tienes instalada y quieres cambiarlos: cámbialos aquí, borra el ícono viejo de la pantalla de inicio (tu música se borra con él) y vuelve a agregarla desde Safari. También puedes cambiar el nombre en la pantalla de "Agregar a inicio".</p>
+    ${navigator.standalone === true ? `<p class="note">Aquí solo cambias el logo y el nombre <b>dentro</b> de la app. El iPhone no deja cambiar los de la pantalla de inicio después de agregarla. Para cambiarlos ahí:<br>
+      1. Aquí abajo, toca <b>Guardar copia de todo</b> y guárdala en Archivos.<br>
+      2. Abre esta página en <b>Safari</b>: <b>${esc(location.host + location.pathname.replace(/index\.html$/, ''))}</b><br>
+      3. En Safari, ve a Ajustes y pon ahí el ícono y el nombre. Safari no ve los que pusiste en esta app.<br>
+      4. Toca Compartir → <b>Agregar a pantalla de inicio</b>.<br>
+      5. Abre la app nueva y toca <b>Restaurar copia</b>. Cuando veas tu música ahí, borra la vieja: al borrarla se borra lo que tenía guardado.`
+    : `<p class="note">El nombre y el ícono se aplican al <b>agregar</b> la app a tu pantalla de inicio. Cámbialos aquí primero y luego agrégala. También puedes cambiar el nombre en la pantalla de "Agregar a inicio".<br>Si ya la tienes instalada, guarda antes una copia desde la app instalada (Ajustes → Copia de seguridad): al borrar el ícono viejo se borra su música.<br>Si no eliges un ícono, la app usa el archivo <b>logo.png</b> de su carpeta.`}</p>
   </div>
   <div class="group"><h3>Copia de seguridad</h3><div class="card">
     <button class="item" id="bkBtn" style="width:100%;color:var(--accent);font-weight:600;justify-content:center">Guardar copia de todo</button>
@@ -1060,6 +1093,7 @@ document.addEventListener('click', e => {
     if (t.closest('#plAddSongs')) return pickSongsForPlaylist(pl);
     if (t.closest('#plMore')) return playlistMenu(pl);
   }
+  if (t.closest('#appUpd')) return updateApp();
   if (t.closest('#pickIcon')) return $('#iconInput').click();
   if (t.closest('#bkBtn')) return backupSheet();
   if (t.closest('#rsBtn')) return restorePick();
@@ -1156,6 +1190,7 @@ function closePlayer(){ $('#player').classList.remove('open'); applySleepMode();
     }
   } catch {}
   render();
+  if (localStorage.getItem('justUpdated')) { localStorage.removeItem('justUpdated'); toast('App actualizada: versión ' + APP_VERSION); }
   applyBranding();
   if (typeof devicesInit === 'function') devicesInit();
   setTimeout(backfillVideoCovers, 2000);
