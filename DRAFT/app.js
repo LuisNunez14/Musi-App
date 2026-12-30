@@ -573,7 +573,7 @@ function render(){
         <div class="row-actions"><button id="playAll">${I.play}Reproducir todo</button><button id="shuffleAll">${I.shuffle}Aleatorio</button></div>`;
       if (q) {
         const list = filtered(sortedTracks());
-        body += `<ul class="list">${list.map(trackRow).join('')}</ul>${!list.length ? '<div class="empty" style="padding-bottom:20px">No está en tu biblioteca</div>' : ''}<div class="row-actions" style="margin-top:12px"><button id="findOnline">${I.search}Buscar «${esc(q)}» en YouTube</button></div>`;
+        body += `<ul class="list">${list.map(trackRow).join('')}</ul>${!list.length ? '<div class="empty" style="padding-bottom:20px">No está en tu biblioteca</div>' : ''}<div class="row-actions" style="margin-top:12px"><button id="findOnline">${I.search}Buscar «${esc(q)}» en internet</button></div>`;
       } else {
         const loose = folderTracks(null).concat(S.tracks.filter(t => t.folderId && !S.folders.some(f => f.id === t.folderId)));
         const heardN = S.remote.length, sharing = localStorage.getItem('devHosting') === '1';
@@ -1017,6 +1017,7 @@ document.querySelector('.tabbar').addEventListener('click', e => {
   const b = e.target.closest('[data-tab]'); if (!b) return;
   const wasOpen = $('#player').classList.contains('open');
   if (b.dataset.tab === 'music' && currentId) return wasOpen ? closePlayer() : openPlayer();
+  if (b.dataset.tab === 'online' && S.tab === 'online' && !wasOpen) FN.song = null; // tocar Buscar otra vez vuelve a los resultados
   if (wasOpen) closePlayer();
   else if (S.tab === b.dataset.tab) { S.openPl = null; S.openFolder = null; }
   S.selectMode = false; S.selected.clear(); S.query = '';

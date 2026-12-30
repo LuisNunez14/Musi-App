@@ -233,13 +233,18 @@ html.sleepon,html.sleepon body{background:#000}
 .tabbar button{font-size:10px}
 #codeIn{min-width:0;width:0}.heard .a{white-space:normal}
 
-/* v27: buscar en YouTube */
-.track .ytart{width:86px;height:48px}
-.track .t.two{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:15px;line-height:1.25}
-.ytgo{flex:1;min-width:0;background:var(--bg2);border-radius:12px;padding:11px;font-weight:700;color:var(--accent);display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
-.ytbox{aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#000;margin-bottom:6px}
-.ytbox iframe{width:100%;height:100%;border:0;display:block}
-.ytlink{background:var(--bg3);border-radius:10px;padding:10px 12px;font-size:13px;color:var(--muted);text-align:center;word-break:break-all;-webkit-user-select:text;user-select:text;margin-bottom:6px}
+/* v29: buscar canciones, letra y enlaces propios */
+.empty a.ytgo{display:inline-block;margin-top:18px;background:var(--accent);color:#fff;border-radius:999px;padding:12px 22px;font-weight:700;text-decoration:none}
+.fn-head h2{-webkit-user-select:text;user-select:text}
+.fn-artist{font-size:17px;font-weight:600;color:var(--accent);margin-bottom:4px}
+.fn-apple{font-size:13px;color:var(--muted);margin-top:6px}
+.fn-yt{margin:2px 16px 6px;background:var(--bg2);border-radius:14px;padding:12px 14px}
+.fn-yt .k{font-size:13px;color:var(--muted);margin-bottom:4px}
+.fn-yt a{color:var(--accent);font-weight:600;font-size:15px;word-break:break-all}
+.fn-yt .row-actions button{background:var(--bg3);font-size:14px;padding:10px}
+.fn-ly{white-space:pre-line;font-size:17px;line-height:1.55;-webkit-user-select:text;user-select:text}
+.lk{color:inherit;text-decoration:none}
+.lk-kind{font-size:13px;color:var(--muted);font-weight:600;padding:8px 16px 0}
 
 /* v28: barra de 5 ventanas, visible también con el reproductor abierto */
 .tabbar{z-index:41}
@@ -247,3 +252,9 @@ html.sleepon,html.sleepon body{background:#000}
 .player-art{max-width:min(420px, calc(100vh - var(--safe-t) - var(--safe-b) - 500px));min-width:120px}
 html.sleepon .tabbar{background:#000;border-top-color:#111}
 html.sleepon .tabbar button,html.sleepon .tabbar button.active{color:#55555c}
+
+/* v29: solo iconos, centrados en toda la altura de la barra */
+:root{--tab-h:50px}
+.tabbar{padding-bottom:0}
+.tabbar .ti{display:flex}
+.tabbar .ti svg{width:27px;height:27px}

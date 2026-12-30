@@ -1,151 +1,165 @@
-/* Buscar en internet: busca en YouTube y da el link de cada resultado.
-   Los resultados dentro de la app usan la clave gratuita de YouTube de cada persona (se guarda solo en su equipo).
-   Sin clave, el buscador abre los resultados en YouTube. */
+/* Buscar: encuentra la canción (foto, artista, disco), su letra y un enlace a YouTube. No pide clave ni cuenta.
+   Fuente: catálogo de Apple Music (iTunes Search); si no responde, MusicBrainz. La letra sale de LRCLIB (lyrics.js).
+   Debajo, "Mis enlaces": páginas que añade el usuario. Se guardan en su equipo. */
 'use strict';
 
-const YT = { q: '', done: '', seq: 0, state: 'idle', items: [], next: '', err: '', more: false }; // idle | loading | done | error
-const YT_API = 'https://www.googleapis.com/youtube/v3/';
-const ytKey = () => localStorage.getItem('ytKey') || '';
-const ytLink = id => 'https://www.youtube.com/watch?v=' + encodeURIComponent(id);
-const ytResults = q => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q);
-const ytText = s => new DOMParser().parseFromString(String(s || ''), 'text/html').documentElement.textContent; // YouTube manda &amp; y &#39;
-const ytSecs = d => { const m = /^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(d || ''); return m ? (+m[1] || 0) * 86400 + (+m[2] || 0) * 3600 + (+m[3] || 0) * 60 + (+m[4] || 0) : 0; };
-const ytDur = s => s >= 3600 ? Math.floor(s / 3600) + ':' + String(Math.floor(s % 3600 / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0') : fmt(s);
+const FN = { q: '', done: '', seq: 0, state: 'idle', items: [], song: null }; // idle | loading | done | error
+const webURL = u => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : ''; } catch { return ''; } };
+const songName = s => (s.artist ? s.artist + ' ' : '') + s.title;
+const ytLink = s => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(songName(s));
 
-async function ytGet(path, params){
-  const c = new AbortController(), to = setTimeout(() => c.abort(), 15000);
-  try {
-    const r = await fetch(YT_API + path + '?' + new URLSearchParams({...params, key: ytKey()}), {signal: c.signal});
-    const j = await r.json().catch(() => ({}));
-    if (r.ok) return j;
-    const e = j.error || {}, why = JSON.stringify(e.details || '') + ((e.errors || [])[0]?.reason || '');
-    throw Object.assign(new Error(e.message || 'HTTP ' + r.status), {kind: /quota|rateLimit/i.test(why) ? 'quota' : /API_KEY|SERVICE_DISABLED|accessNotConfigured|keyInvalid|REFERRER/i.test(why) ? 'key' : 'net'});
-  } finally { clearTimeout(to); }
+/* ---------- Fuentes ---------- */
+async function getJSON(url){
+  const c = new AbortController(), to = setTimeout(() => c.abort(), 9000);
+  try { const r = await fetch(url, {signal: c.signal, credentials: 'omit'}); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); }
+  finally { clearTimeout(to); }
 }
-async function ytSearch(more){
-  const q = YT.q.trim(); if (!q) return;
+let jpN = 0;
+function getJSONP(url){ // la forma que documenta Apple para páginas web, por si el navegador bloquea la primera
+  return new Promise((res, rej) => {
+    const cb = 'itunesCB' + (++jpN), s = document.createElement('script');
+    const end = (f, v) => { clearTimeout(to); s.remove(); window[cb] = () => {}; f(v); };
+    const to = setTimeout(() => end(rej, new Error('sin respuesta')), 9000);
+    window[cb] = d => end(res, d); s.onerror = () => end(rej, new Error('bloqueado'));
+    s.src = url + '&callback=' + cb; document.head.appendChild(s);
+  });
+}
+async function findApple(q){
+  const url = 'https://itunes.apple.com/search?media=music&entity=song&limit=30&term=' + encodeURIComponent(q);
+  const j = await getJSON(url).catch(() => getJSONP(url));
+  return (j.results || []).filter(x => x.trackName).map(x => {
+    const art = webURL(x.artworkUrl100);
+    return {id: 'a' + x.trackId, title: x.trackName, artist: x.artistName || '', album: x.collectionName || '', year: (x.releaseDate || '').slice(0, 4), genre: x.primaryGenreName || '',
+      duration: (x.trackTimeMillis || 0) / 1000, thumb: art, cover: art.replace(/\/100x100bb\./, '/600x600bb.'), page: webURL(x.trackViewUrl)};
+  });
+}
+async function findMB(q){
+  const words = q.replace(/[^\p{L}\p{N}\s]/gu, ' ').trim(); if (!words) return [];
+  const j = await getJSON('https://musicbrainz.org/ws/2/recording?fmt=json&limit=25&query=' + encodeURIComponent(words));
+  return (j.recordings || []).map(x => {
+    const r = (x.releases || [])[0], art = r ? 'https://coverartarchive.org/release/' + encodeURIComponent(r.id) + '/front-' : '';
+    return {id: 'm' + x.id, title: x.title, artist: (x['artist-credit'] || []).map(a => a.name + (a.joinphrase || '')).join(''), album: r ? r.title : '', year: (x['first-release-date'] || '').slice(0, 4), genre: '',
+      duration: (x.length || 0) / 1000, thumb: art && art + '250', cover: art && art + '500', page: ''};
+  });
+}
+async function findSongs(){
+  const q = FN.q.trim(); if (!q) return;
+  const seq = ++FN.seq; FN.song = null;
   if (!navigator.onLine) return drawOnline();
-  if (!ytKey()) return drawOnline();
-  if (more && (YT.more || !YT.next)) return;
-  const seq = ++YT.seq;
-  if (more) YT.more = true; else { YT.items = []; YT.next = ''; YT.more = false; YT.state = 'loading'; YT.done = q; }
-  drawOnline();
+  FN.items = []; FN.state = 'loading'; FN.done = q; drawOnline();
+  let list = null;
+  try { list = await findApple(q); } catch (e) { console.warn('Apple', e); }
+  if (seq !== FN.seq) return;
+  if (!list || !list.length) try { list = await findMB(q); } catch (e) { console.warn('MusicBrainz', e); }
+  if (seq !== FN.seq) return;
+  FN.items = list || []; FN.state = list ? 'done' : 'error'; drawOnline();
+}
+async function songLyrics(s){
+  s.ly = 'loading'; drawOnline();
   try {
-    const j = await ytGet('search', {part: 'snippet', type: 'video', maxResults: 25, q: YT.done, ...(more ? {pageToken: YT.next} : {})});
-    if (seq !== YT.seq) return;
-    const got = (j.items || []).filter(x => x.id && x.id.videoId && !YT.items.some(y => y.id === x.id.videoId)).map(x => ({
-      id: x.id.videoId, title: ytText(x.snippet.title), channel: ytText(x.snippet.channelTitle), live: x.snippet.liveBroadcastContent === 'live', dur: 0,
-    }));
-    YT.items = YT.items.concat(got); YT.next = j.nextPageToken || ''; YT.more = false; YT.state = 'done'; drawOnline();
-    if (!got.length) return;
-    // Duraciones: si fallan, se muestran los resultados sin ellas
-    const d = await ytGet('videos', {part: 'contentDetails', id: got.map(x => x.id).join(',')}).catch(() => null);
-    if (!d || seq !== YT.seq) return;
-    for (const v of d.items || []) { const it = YT.items.find(x => x.id === v.id); if (it) it.dur = ytSecs(v.contentDetails && v.contentDetails.duration); }
-    drawOnline();
-  } catch (e) {
-    console.warn('YouTube', e); if (seq !== YT.seq) return;
-    YT.more = false; YT.err = e.kind || 'net';
-    if (more) toast(YT.err === 'quota' ? 'Se acabaron las búsquedas de hoy' : 'No se pudieron cargar más'); else YT.state = 'error';
-    drawOnline();
-  }
+    let l = await lrclibSearch({title: cleanQuery(s).title, artist: s.artist});
+    if (!l.length) { // búsqueda más amplia, pero solo vale si es la misma canción
+      const k = normName(cleanQuery(s).title);
+      l = (await lrclibSearch({title: songName(s)})).filter(x => { const n = normName(x.trackName); return n && k && (n.includes(k) || k.includes(n)); });
+    }
+    const b = pickBest(l, s);
+    s.ly = !b ? 'none' : b.instrumental ? 'instrumental' : {text: b.plainLyrics || parseLRC(b.syncedLyrics).map(x => x.text).join('\n'), name: b.trackName + ' · ' + b.artistName};
+    if (s.ly.text === '') s.ly = 'none';
+  } catch (e) { console.warn('letra', e); s.ly = 'error'; }
+  if (FN.song === s) drawOnline();
+}
+
+/* ---------- Mis enlaces ---------- */
+const LINK_KINDS = {mp3: 'Música MP3', foto: 'Foto de la canción'};
+function myLinks(){ try { const l = JSON.parse(localStorage.getItem('myLinks') || '[]'); return Array.isArray(l) ? l.filter(x => x && webURL(x.url)) : []; } catch { return []; } }
+function setMyLinks(l){ localStorage.setItem('myLinks', JSON.stringify(l)); drawOnline(); }
+function linksHTML(){
+  const l = myLinks();
+  const group = k => { const g = l.filter(x => (x.kind === 'foto' ? 'foto' : 'mp3') === k); return g.length ? `<div class="lk-kind">${LINK_KINDS[k]}</div><ul class="list">${g.map(x => `<li class="track"><a class="lk" href="${esc(webURL(x.url))}" target="_blank" rel="noopener noreferrer"><div class="art fic">${k === 'foto' ? I.image : I.music}</div></a>
+    <div class="meta"><a class="txt lk" href="${esc(webURL(x.url))}" target="_blank" rel="noopener noreferrer"><div class="t">${esc(x.name)}</div><div class="a">${esc(new URL(x.url).hostname.replace(/^www\./, ''))}</div></a><button class="more" data-lkedit="${esc(x.id)}" aria-label="Editar enlace">${I.more}</button></div></li>`).join('')}</ul>` : ''; };
+  return `<div class="sec-h" style="margin-top:14px"><span>Mis enlaces</span><button id="lkAdd">${I.plus}Añadir</button></div>` +
+    (l.length ? group('mp3') + group('foto') : '<div class="note" style="margin:4px 16px">Añade aquí las páginas que usas para la música en MP3 y para la foto de la canción.</div>');
+}
+function linkSheet(id){
+  const l = myLinks(), x = l.find(y => y.id === id) || {name: '', url: '', kind: 'mp3'};
+  let kind = x.kind === 'foto' ? 'foto' : 'mp3';
+  sheet(`<h4>${x.id ? 'Editar enlace' : 'Añadir enlace'}</h4>
+    <input class="field" id="lkUrl" type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc(x.url)}" placeholder="Pega el enlace de la página">
+    <input class="field" id="lkName" maxlength="60" value="${esc(x.name)}" placeholder="Nombre (opcional)">
+    <div class="chips" style="padding:2px 0 14px">${Object.entries(LINK_KINDS).map(([k, n]) => `<button class="chip${k === kind ? ' on' : ''}" data-kind="${k}" style="background-color:${k === kind ? '' : 'var(--bg3)'}">${n}</button>`).join('')}</div>
+    <div class="bar">${x.id ? '<button class="btn danger" id="lkDel">Borrar</button>' : '<button class="btn" id="lkNo">Cancelar</button>'}<button class="btn accent" id="lkOk">Guardar</button></div>`, s => {
+    s.querySelectorAll('[data-kind]').forEach(b => b.onclick = () => { kind = b.dataset.kind; s.querySelectorAll('[data-kind]').forEach(c => { c.classList.toggle('on', c === b); c.style.backgroundColor = c === b ? '' : 'var(--bg3)'; }); });
+    const no = s.querySelector('#lkNo'), del = s.querySelector('#lkDel');
+    if (no) no.onclick = closeSheet;
+    if (del) del.onclick = () => { closeSheet(); setMyLinks(l.filter(y => y.id !== x.id)); toast('Enlace borrado'); };
+    s.querySelector('#lkOk').onclick = () => {
+      let u = s.querySelector('#lkUrl').value.trim(); if (u && !/^[a-z][a-z\d+.-]*:/i.test(u)) u = 'https://' + u;
+      u = webURL(u); if (!u || !new URL(u).hostname.includes('.')) return toast('Ese enlace no es válido');
+      const y = {id: x.id || uid(), name: s.querySelector('#lkName').value.trim() || new URL(u).hostname.replace(/^www\./, ''), url: u, kind};
+      closeSheet(); setMyLinks(x.id ? l.map(z => z.id === x.id ? y : z) : l.concat(y)); toast('Enlace guardado');
+    };
+  });
 }
 
 /* ---------- Pantalla ---------- */
 function openOnline(q){
   S.tab = 'online'; S.query = ''; S.openFolder = null; S.selectMode = false; S.selected.clear();
-  if (q) YT.q = q;
-  render(); $('#view').scrollTop = 0;
-  if (q) ytSearch(); else setTimeout(() => $('#ytQ') && $('#ytQ').focus(), 50);
+  FN.q = q; render(); $('#view').scrollTop = 0; findSongs();
 }
 function renderOnline(){
   $('#viewTitle').textContent = 'Buscar';
-  $('#view').innerHTML = `<form class="search" id="ytForm" action="#">${I.search}<input id="ytQ" type="search" enterkeyhint="search" autocomplete="off" placeholder="Buscar música en YouTube" value="${esc(YT.q)}"></form>
-    <div id="ytRes"></div>`;
-  $('#ytForm').onsubmit = e => { e.preventDefault(); $('#ytQ').blur(); YT.q = $('#ytQ').value; ytSearch(); };
-  $('#ytQ').oninput = e => { YT.q = e.target.value; if (!ytKey()) drawOnline(); };
+  $('#view').innerHTML = `<form class="search" id="fnForm" action="#">${I.search}<input id="fnQ" type="search" enterkeyhint="search" autocomplete="off" placeholder="Canción o artista" value="${esc(FN.q)}"></form><div id="fnRes"></div>`;
+  $('#fnForm').onsubmit = e => { e.preventDefault(); $('#fnQ').blur(); FN.q = $('#fnQ').value; findSongs(); };
+  $('#fnQ').oninput = e => { FN.q = e.target.value; };
   drawOnline();
 }
+const bgArt = (u, cls = 'art') => u ? `<div class="${cls}" style="background-image:url('${esc(u.replace(/['"()\\\s]/g, encodeURIComponent))}')"></div>` : `<div class="${cls}">${I.music}</div>`;
 function drawOnline(){
-  const el = $('#ytRes'); if (S.tab !== 'online' || !el) return;
-  const q = (ytKey() && YT.done) || YT.q.trim();
-  const msg = (h, p, btn = '') => `<div class="empty" style="padding-top:36px"><h2>${h}</h2>${p}${btn}</div>`;
-  const link = (txt = 'Buscar en YouTube') => q ? `<div class="row-actions" style="margin-top:14px"><a class="ytgo" href="${esc(ytResults(q))}" target="_blank" rel="noopener">${I.search}${txt}: «${esc(q)}»</a></div>` : '';
-  const change = '<br><button id="ytSetup">Revisar mi clave</button>';
-  if (!navigator.onLine) { el.innerHTML = msg('Sin internet', 'Este buscador necesita conexión. La música de tu biblioteca sigue sonando sin internet.'); return; }
-  if (!ytKey()) { el.innerHTML = link() + msg('Resultados dentro de la app', 'Para ver aquí los videos y sus links, YouTube pide una clave gratis. Se pone una sola vez. Sin ella, el botón de búsqueda abre YouTube.', '<br><button id="ytSetup">Poner mi clave</button>'); return; }
-  if (YT.state === 'idle') { el.innerHTML = msg('Busca en YouTube', 'Escribe una canción o un artista y toca Buscar en el teclado.', '<br><button id="ytSetup" style="background:var(--bg3)">Cambiar mi clave</button>'); return; }
-  if (YT.state === 'loading') { el.innerHTML = '<div class="empty">Buscando…</div>'; return; }
-  if (YT.state === 'error') {
-    el.innerHTML = (YT.err === 'quota' ? msg('Se acabaron las búsquedas de hoy', 'YouTube da 100 búsquedas gratis al día y vuelven mañana. Mientras tanto puedes buscar en YouTube.')
-      : YT.err === 'key' ? msg('YouTube no aceptó la clave', 'Revisa que esté completa y que "YouTube Data API v3" esté activada.', change)
-      : msg('No se pudo buscar', 'Revisa tu internet e inténtalo de nuevo.', '<br><button id="ytRetry">Reintentar</button>')) + link();
-    return;
-  }
-  el.innerHTML = (YT.items.length ? `<ul class="list">${YT.items.map(v => `<li class="track" data-yt="${esc(v.id)}">
-      <div class="art ytart" style="background-image:url('https://i.ytimg.com/vi/${encodeURIComponent(v.id)}/mqdefault.jpg')"></div>
-      <div class="meta"><div class="txt"><div class="t two">${esc(v.title)}</div><div class="a">${esc(v.channel)}</div></div>
-      <span class="dur">${v.live ? 'En vivo' : v.dur ? ytDur(v.dur) : ''}</span><button class="more" data-ytmenu="${esc(v.id)}" aria-label="Opciones">${I.more}</button></div></li>`).join('')}</ul>` : msg('Sin resultados', 'Prueba con otras palabras.'))
-    + (YT.next && YT.items.length ? `<div class="row-actions" style="margin-top:12px"><button id="ytMore">${YT.more ? 'Cargando…' : 'Ver más'}</button></div>` : '') + link('Abrir en YouTube');
+  const el = $('#fnRes'); if (S.tab !== 'online' || !el) return;
+  $('#fnForm').classList.toggle('hidden', !!FN.song);
+  const msg = (h, p, btn = '') => `<div class="empty" style="padding:36px 30px 20px"><h2>${h}</h2>${p}${btn}</div>`;
+  if (FN.song) { el.innerHTML = songHTML(FN.song) + linksHTML(); return; }
+  let h;
+  if (!navigator.onLine) h = msg('Sin internet', 'Este buscador necesita conexión. La música de tu biblioteca sigue sonando sin internet.');
+  else if (FN.state === 'loading') h = '<div class="empty">Buscando…</div>';
+  else if (FN.state === 'error') h = msg('No se pudo buscar', 'Revisa tu internet e inténtalo de nuevo.', '<br><button id="fnRetry">Reintentar</button>');
+  else if (FN.state === 'idle') h = msg('Busca una canción', 'Verás su foto, artista, letra y un enlace a YouTube.');
+  else h = (FN.items.length ? `<ul class="list">${FN.items.map(s => `<li class="track" data-song="${esc(s.id)}">${bgArt(s.thumb)}<div class="meta"><div class="txt"><div class="t">${esc(s.title)}</div><div class="a">${esc([s.artist, s.album].filter(Boolean).join(' · '))}</div></div><span class="dur">${s.duration ? fmt(s.duration) : ''}</span><span class="chev">${I.chev}</span></div></li>`).join('')}</ul>`
+    : msg('Sin resultados', 'Prueba con menos palabras, o búscala en YouTube.', `<br><a class="ytgo" href="${esc(ytLink({title: FN.done}))}" target="_blank" rel="noopener">Buscar en YouTube</a>`));
+  el.innerHTML = h + linksHTML();
 }
-
-/* ---------- Un resultado: verlo, abrirlo o llevarse el link ---------- */
+function songHTML(s){
+  const ly = s.ly, url = ytLink(s);
+  const lyr = !ly || ly === 'loading' ? '<div class="note">Buscando la letra…</div>' : ly === 'none' ? '<div class="note">No se encontró la letra de esta canción.</div>' : ly === 'instrumental' ? '<div class="note">Es instrumental, no tiene letra.</div>'
+    : ly === 'error' ? '<div class="note">No se pudo cargar la letra. <button id="fnLy" style="color:var(--accent);font-weight:600">Reintentar</button></div>' : `<div class="fn-ly">${esc(ly.text)}</div><div class="note">${esc(ly.name)} · LRCLIB</div>`;
+  return `<button class="back" id="fnBack">${I.back}Resultados</button>
+    <div class="pl-head fn-head">${bgArt(s.cover)}<h2>${esc(s.title)}</h2><div class="fn-artist">${esc(s.artist)}</div><div class="c">${esc([s.album, s.year, s.genre, s.duration ? fmt(s.duration) : ''].filter(Boolean).join(' · '))}</div>
+      ${s.page ? `<a class="fn-apple" href="${esc(s.page)}" target="_blank" rel="noopener">Ver en Apple Music</a>` : ''}</div>
+    <div class="fn-yt"><div class="k">Enlace de YouTube</div><a href="${esc(url)}" target="_blank" rel="noopener">Ver «${esc(s.title)}» en YouTube</a>
+      <div class="row-actions" style="padding:10px 0 0"><button data-copy="${esc(url)}" data-ok="Enlace copiado">Copiar enlace</button><button data-copy="${esc(songName(s))}" data-ok="Nombre copiado">Copiar nombre</button></div></div>
+    <div class="sec-h"><span>Letra</span></div><div style="padding:0 16px">${lyr}</div>`;
+}
 async function copyText(txt){
   try { await navigator.clipboard.writeText(txt); return true; } catch {}
   const a = document.createElement('textarea'); a.value = txt; a.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(a); a.select();
   let ok = false; try { ok = document.execCommand('copy'); } catch {} a.remove(); return ok;
 }
-function ytSheet(id, play){
-  const v = YT.items.find(x => x.id === id); if (!v) return;
-  const url = ytLink(id);
-  if (play) audio.pause(); // que no suenen dos cosas a la vez
-  sheet(`${play ? `<div class="ytbox"><iframe src="https://www.youtube.com/embed/${encodeURIComponent(id)}?autoplay=1&playsinline=1&rel=0" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" title="${esc(v.title)}"></iframe></div>` : ''}
-    <h4>${esc(v.title)}</h4><div class="sub">${esc(v.channel)}</div>
-    <div class="ytlink" id="ytUrl">${esc(url)}</div>
-    <button class="opt" data-a="copy">${I.list}Copiar link</button>
-    ${navigator.share ? `<button class="opt" data-a="share">${I.upload}Compartir link</button>` : ''}
-    <a class="opt" style="color:inherit;text-decoration:none" href="${esc(url)}" target="_blank" rel="noopener">${I.play}Abrir en YouTube</a>
-    ${play ? '<div class="note" style="text-align:center">El video se detiene si bloqueas la pantalla o cierras esta ventana. Si dice que no está disponible, ábrelo en YouTube.</div>' : `<button class="opt" data-a="play">${I.play}Ver aquí</button>`}
-    <div class="bar"><button class="btn" data-a="close">Cerrar</button></div>`, s => {
-    s.onclick = async e => {
-      const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
-      if (a === 'close') closeSheet();
-      if (a === 'play') ytSheet(id, true);
-      if (a === 'copy') toast(await copyText(url) ? 'Link copiado' : 'Mantén presionado el link para copiarlo');
-      if (a === 'share') navigator.share({title: v.title, url}).catch(() => {});
-    };
-  });
-}
-function ytKeySheet(){
-  sheet(`<h4>Clave gratis de YouTube</h4>
-    <div class="note" style="margin-bottom:12px">Es más fácil en la computadora, y no pide tarjeta:<br>
-      1. Entra a <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener" style="color:var(--accent)">esta página de Google</a> con tu cuenta y crea un proyecto.<br>
-      2. Toca <b>Habilitar</b> en "YouTube Data API v3".<br>
-      3. Ve a <b>Credenciales</b> → <b>Crear credenciales</b> → <b>Clave de API</b>.<br>
-      4. En la clave, limita su uso al sitio web <b>${esc(location.origin)}/*</b> para que nadie más la use.<br>
-      5. Cópiala y pégala aquí.</div>
-    <input class="field" id="ytK" value="${esc(ytKey())}" placeholder="Pega tu clave" autocomplete="off" autocapitalize="off" spellcheck="false">
-    <div class="note" style="margin:0 4px 10px">Se guarda en este equipo. Alcanza para 100 búsquedas al día.</div>
-    <div class="bar"><button class="btn" id="ytKNo">Cancelar</button><button class="btn accent" id="ytKOk">Guardar</button></div>`, s => {
-    s.querySelector('#ytKNo').onclick = closeSheet;
-    s.querySelector('#ytKOk').onclick = () => {
-      const k = s.querySelector('#ytK').value.trim();
-      if (k) localStorage.setItem('ytKey', k); else localStorage.removeItem('ytKey');
-      YT.state = 'idle'; YT.done = ''; closeSheet(); drawOnline(); toast(k ? 'Clave guardada' : 'Clave borrada');
-      if (k && YT.q.trim()) ytSearch();
-    };
-  });
-}
 
-document.addEventListener('click', e => {
+document.addEventListener('click', async e => {
   const t = e.target;
   if (t.closest('#findOnline')) return openOnline(S.query.trim());
   if (S.tab !== 'online') return;
-  if (t.closest('#ytSetup')) return ytKeySheet();
-  if (t.closest('#ytRetry')) return ytSearch();
-  if (t.closest('#ytMore')) return ytSearch(true);
-  const m = t.closest('[data-ytmenu]'); if (m) return ytSheet(m.dataset.ytmenu, false);
-  const r = t.closest('[data-yt]'); if (r) return ytSheet(r.dataset.yt, true);
+  if (t.closest('#fnBack')) { FN.song = null; drawOnline(); $('#view').scrollTop = FN.scroll || 0; return; }
+  if (t.closest('#fnRetry')) return findSongs();
+  if (t.closest('#fnLy')) return songLyrics(FN.song);
+  if (t.closest('#lkAdd')) return linkSheet();
+  const ed = t.closest('[data-lkedit]'); if (ed) return linkSheet(ed.dataset.lkedit);
+  const cp = t.closest('[data-copy]'); if (cp) return toast(await copyText(cp.dataset.copy) ? cp.dataset.ok : 'No se pudo copiar');
+  const r = t.closest('[data-song]'); if (r) {
+    const s = FN.items.find(x => x.id === r.dataset.song); if (!s) return;
+    FN.scroll = $('#view').scrollTop; FN.song = s; drawOnline(); $('#view').scrollTop = 0;
+    if (!s.ly || s.ly === 'error') songLyrics(s);
+  }
 });
 addEventListener('offline', drawOnline);
 addEventListener('online', drawOnline);
