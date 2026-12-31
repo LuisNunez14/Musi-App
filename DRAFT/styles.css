@@ -285,3 +285,32 @@ html.full .mini,html.full .selbar{bottom:auto;top:calc(var(--H) - var(--tab-h) -
 .vn-base,.vn-arm{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
 .vn-arm{transform-origin:92% 9%;transform:rotate(-11deg);transition:transform .55s cubic-bezier(.4,.1,.3,1);filter:drop-shadow(0 3px 3px rgba(0,0,0,.5))}
 .artmode{right:auto;left:18px}
+
+/* v35: jukebox */
+.juke{display:none;position:relative;top:7px;width:calc(100% + 32px);margin-left:-16px;margin-right:-16px;background:none;box-shadow:none;border-radius:0;flex-shrink:0}
+.player.juke-on #playerArt{display:none}
+.player.juke-on .juke{display:block}
+.player.juke-on.lyrics-on .juke{display:none}
+.jk{position:absolute;top:0;bottom:0;left:50%;width:88.89%;transform:translateX(-50%);filter:drop-shadow(0 14px 22px rgba(0,0,0,.5))}
+.jk>*{position:absolute;pointer-events:none}
+.jk>svg{inset:0;width:100%;height:100%;overflow:visible}
+.jk-photo{border-radius:50% 50% 0 0/54.3% 54.3% 0 0;background:var(--accent) center/cover;overflow:hidden}
+.jk-photo::after,.jk-dark{content:'';background:#120a06;opacity:.38;transition:opacity .5s}
+.jk-photo::after{position:absolute;inset:0}
+.lit .jk-photo::after,.lit .jk-dark{opacity:0}
+.jk-light{opacity:0;transition:opacity .5s;filter:drop-shadow(0 0 7px rgba(255,150,40,.85))}
+.lit .jk-light{opacity:1}
+.lit .jk-tint{opacity:.25;animation:jkTint 2.6s ease-in-out infinite alternate}
+@keyframes jkTint{from{opacity:0}to{opacity:.85}}
+.jk-bub{overflow:hidden;opacity:0;transition:opacity .5s}
+.lit .jk-bub{opacity:.9}
+.jk-bub i{position:absolute;left:0;right:0;top:0;height:200%;background:
+  radial-gradient(circle at 34% 22%,#fff 0 1.6px,transparent 2.2px),radial-gradient(circle at 66% 55%,#fff 0 2.2px,transparent 2.8px),radial-gradient(circle at 42% 86%,#fff 0 1.3px,transparent 1.9px);background-size:100% 25%;animation:jkBub 2.8s linear infinite}
+@keyframes jkBub{to{transform:translateY(-50%)}}
+.jk-eq{display:flex;align-items:flex-end;gap:4%}
+.jk-eq i{flex:1;height:100%;border-radius:2px;background:linear-gradient(#ff5a4d,#ffb340 45%,#ffe08a);transform-origin:bottom;transform:scaleY(.08);opacity:.35;transition:opacity .5s}
+.lit .jk-eq i{opacity:.95;animation:jkEq .9s ease-in-out infinite alternate}
+@keyframes jkEq{0%{transform:scaleY(.14)}40%{transform:scaleY(.72)}65%{transform:scaleY(.38)}100%{transform:scaleY(1)}}
+.jk-eq i:nth-child(2){animation-duration:.67s;animation-delay:-.5s}.jk-eq i:nth-child(3){animation-duration:1.05s;animation-delay:-.2s}.jk-eq i:nth-child(4){animation-duration:.74s;animation-delay:-.8s}.jk-eq i:nth-child(5){animation-duration:.58s;animation-delay:-.35s}.jk-eq i:nth-child(6){animation-duration:.97s;animation-delay:-.6s}.jk-eq i:nth-child(7){animation-duration:.7s;animation-delay:-.1s}.jk-eq i:nth-child(8){animation-duration:1.1s;animation-delay:-.9s}.jk-eq i:nth-child(9){animation-duration:.8s;animation-delay:-.45s}
+.juke:not(.run) *{animation-play-state:paused!important}
+@media (prefers-reduced-motion:reduce){.juke *{animation:none!important}.lit .jk-eq i{transform:scaleY(.5)}}

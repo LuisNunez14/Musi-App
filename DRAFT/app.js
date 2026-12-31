@@ -676,7 +676,7 @@ function folderMenu(f){
 }
 
 /* ---------- Actualizar la app (botón en Ajustes) ---------- */
-const APP_VERSION = 34; // igual que VERSION en sw.js
+const APP_VERSION = 35; // igual que VERSION en sw.js
 async function updateApp(){
   const btn = $('#appUpd'); if (!btn || btn.disabled) return;
   if (!navigator.onLine) return toast('Necesitas internet para actualizar');
@@ -740,8 +740,9 @@ async function renderSettings(){
     <button class="item" id="lyAll" style="width:100%;color:var(--accent);font-weight:600;justify-content:center">Descargar todas las letras</button></div>
     <p class="note">Hazlo una vez con Wi‑Fi. Las letras quedan en tu teléfono y salen aunque no tengas internet. Las canciones nuevas que añadas: vuelve a tocarlo.</p></div>
   <div class="group"><h3>Reproductor</h3><div class="card"><div class="chips" style="padding:12px">
-    <button class="chip${localStorage.getItem('artStyle')!=='image'?' on':''}" data-art="vinyl">Vinilo girando</button>
-    <button class="chip${localStorage.getItem('artStyle')==='image'?' on':''}" data-art="image">Imagen de la canción</button></div></div></div>
+    <button class="chip${artStyle()==='vinyl'?' on':''}" data-art="vinyl">Vinilo girando</button>
+    <button class="chip${artStyle()==='jukebox'?' on':''}" data-art="jukebox">Jukebox</button>
+    <button class="chip${artStyle()==='image'?' on':''}" data-art="image">Imagen de la canción</button></div></div></div>
   <div class="group"><h3>Display</h3><div class="card"><div class="chips" style="padding:12px">
     <button class="chip${displayMode()==='song'?' on':''}" data-display="song">Imagen de la canción</button>
     <button class="chip${displayMode()==='app'?' on':''}" data-display="app">Logo de la app</button></div>

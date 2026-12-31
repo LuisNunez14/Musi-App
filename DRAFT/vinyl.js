@@ -3,7 +3,9 @@
 'use strict';
 
 const VN = { spin: null, raf: 0, wait: 0, run: false };
-const vinylOn = () => localStorage.getItem('artStyle') !== 'image';
+const ART_NEXT = { vinyl: 'jukebox', jukebox: 'image', image: 'vinyl' };
+const artStyle = () => { const v = localStorage.getItem('artStyle'); return ART_NEXT[v] ? v : 'vinyl'; };
+const vinylOn = () => artStyle() === 'vinyl';
 const ARM = { rest: -11, start: 1, end: 18.5 }; // grados: apartado, borde del disco, junto a la etiqueta
 
 (function build(){
@@ -20,7 +22,7 @@ const ARM = { rest: -11, start: 1, end: 18.5 }; // grados: apartado, borde del d
   const b = document.createElement('button');
   b.className = 'sleepmode artmode'; b.id = 'btnArt';
   $('#btnSleepMode').after(b);
-  b.onclick = e => { e.stopPropagation(); setArtStyle(vinylOn() ? 'image' : 'vinyl'); };
+  b.onclick = e => { e.stopPropagation(); setArtStyle(ART_NEXT[artStyle()]); };
   const disc = $('#vnDisc');
   if (disc.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     VN.spin = disc.animate([{transform: 'rotate(0deg)'}, {transform: 'rotate(360deg)'}], {duration: 3600, iterations: Infinity}); VN.spin.pause();
@@ -29,14 +31,18 @@ const ARM = { rest: -11, start: 1, end: 18.5 }; // grados: apartado, borde del d
 
 function setArtStyle(v){ localStorage.setItem('artStyle', v); applyArtStyle(); if (S.tab === 'settings') render(); }
 function applyArtStyle(){
-  const on = vinylOn();
-  $('#player').classList.toggle('vinyl-on', on);
-  $('#btnArt').innerHTML = on ? I.image + '<span>Imagen</span>' : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg><span>Vinilo</span>';
-  $('#btnArt').setAttribute('aria-label', on ? 'Mostrar la imagen' : 'Mostrar el vinilo');
+  const st = artStyle(), nx = ART_NEXT[st];
+  $('#player').classList.toggle('vinyl-on', st === 'vinyl');
+  $('#player').classList.toggle('juke-on', st === 'jukebox');
+  const ic = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${d}</svg>`;
+  // El botón muestra el estilo que sigue
+  $('#btnArt').innerHTML = {image: I.image + '<span>Imagen</span>', vinyl: ic('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/>') + '<span>Vinilo</span>',
+    jukebox: ic('<path d="M5 21V10a7 7 0 0 1 14 0v11Z"/><path d="M9 13v-3a3 3 0 0 1 6 0v3ZM9 17h6"/>') + '<span>Jukebox</span>'}[nx];
+  $('#btnArt').setAttribute('aria-label', {image: 'Mostrar la imagen', vinyl: 'Mostrar el vinilo', jukebox: 'Mostrar el jukebox'}[nx]);
   vinylSync();
 }
 // La foto de la canción va en el centro. Si no tiene, una etiqueta con su nombre, como en los discos de verdad.
-function vinylArt(t){ const u = coverURL(t); $('#vnLabel').style.backgroundImage = `url('${u || labelArt(t)}')`; }
+function vinylArt(t){ const u = coverURL(t) || labelArt(t); $('#vnLabel').style.backgroundImage = `url('${u}')`; jukeArt(t, u); }
 let labelMemo = ['', ''];
 function labelArt(t){
   const key = t.id + t.title + t.artist; if (labelMemo[0] === key) return labelMemo[1];
@@ -74,7 +80,7 @@ function vinylArm(){
   $('#vnArm').style.transform = `rotate(${deg.toFixed(2)}deg)`;
 }
 function vinylSync(){
-  vinylArm();
+  vinylArm(); jukeSync();
   // Solo gira cuando se ve, para no gastar batería
   const run = !audio.paused && vinylOn() && $('#player').classList.contains('open') && !document.hidden;
   if (run === VN.run) return;
