@@ -4,18 +4,18 @@
 
 const VN = { spin: null, raf: 0, wait: 0, run: false };
 const vinylOn = () => localStorage.getItem('artStyle') !== 'image';
-const ARM = { rest: -9, start: 8.5, end: 28.5 }; // grados: apartado, borde del disco, junto a la etiqueta
+const ARM = { rest: -11, start: 1, end: 18.5 }; // grados: apartado, borde del disco, junto a la etiqueta
 
 (function build(){
   const el = document.createElement('div');
   el.className = 'player-art vinyl'; el.id = 'vinyl';
   el.innerHTML = `<div class="vn-disc" id="vnDisc"><div class="vn-label" id="vnLabel"></div><i></i></div><div class="vn-shine"></div>
-    <svg class="vn-base" viewBox="0 0 100 100" aria-hidden="true"><circle cx="88" cy="16" r="9" fill="#232329"/><circle cx="88" cy="16" r="8.4" fill="none" stroke="#4a4a54" stroke-width=".7"/></svg>
-    <svg class="vn-arm" id="vnArm" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="vnM" x1="0" x2="1"><stop stop-color="#8d8d98"/><stop offset=".45" stop-color="#f4f4f7"/><stop offset="1" stop-color="#84848f"/></linearGradient></defs>
+    <svg class="vn-base" viewBox="0 0 100 100" aria-hidden="true"><circle cx="92" cy="9" r="8" fill="#232329"/><circle cx="92" cy="9" r="7.4" fill="none" stroke="#4a4a54" stroke-width=".7"/></svg>
+    <svg class="vn-arm" id="vnArm" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="vnM" x1="0" x2="1"><stop stop-color="#8d8d98"/><stop offset=".45" stop-color="#f4f4f7"/><stop offset="1" stop-color="#84848f"/></linearGradient></defs><g transform="translate(92 9) scale(.94) translate(-88 -16)">
       <rect x="85.2" y="3.5" width="5.6" height="7" rx="1.4" fill="#3a3a43" stroke="#5c5c68" stroke-width=".4"/>
       <path d="M88 9V50Q88 54 87 57L86.6 59" fill="none" stroke="#8d8d98" stroke-width="2" stroke-linecap="round"/><path d="M87.8 9V50Q87.8 54 86.8 57L86.4 59" fill="none" stroke="#f1f1f5" stroke-width=".8" stroke-linecap="round"/>
       <circle cx="88" cy="16" r="4.6" fill="url(#vnM)"/><circle cx="88" cy="16" r="1.7" fill="#33333b"/>
-      <g transform="rotate(9 86.4 59)"><rect x="84.2" y="58" width="4.6" height="8.4" rx="1" fill="#2b2b32" stroke="#6b6b77" stroke-width=".4"/><rect x="85.9" y="65.6" width="1.2" height="1.8" rx=".5" fill="#ff4d6d"/></g></svg>`;
+      <g transform="rotate(9 86.4 59)"><rect x="84.2" y="58" width="4.6" height="8.4" rx="1" fill="#2b2b32" stroke="#6b6b77" stroke-width=".4"/><rect x="85.9" y="65.6" width="1.2" height="1.8" rx=".5" fill="#ff4d6d"/></g></g></svg>`;
   $('#playerArt').after(el);
   const b = document.createElement('button');
   b.className = 'sleepmode artmode'; b.id = 'btnArt';
@@ -35,7 +35,24 @@ function applyArtStyle(){
   $('#btnArt').setAttribute('aria-label', on ? 'Mostrar la imagen' : 'Mostrar el vinilo');
   vinylSync();
 }
-function vinylArt(src){ $('#vnLabel').style.backgroundImage = src ? `url('${src}')` : ''; }
+// La foto de la canción va en el centro. Si no tiene, una etiqueta con su nombre, como en los discos de verdad.
+function vinylArt(t){ const u = coverURL(t); $('#vnLabel').style.backgroundImage = `url('${u || labelArt(t)}')`; }
+let labelMemo = ['', ''];
+function labelArt(t){
+  const key = t.id + t.title + t.artist; if (labelMemo[0] === key) return labelMemo[1];
+  const c = document.createElement('canvas'); c.width = c.height = 400; const g = c.getContext('2d');
+  let h = 0; for (const ch of t.title + '|' + t.artist) h = (h * 31 + ch.charCodeAt(0)) >>> 0; // mismos colores que su imagen cuadrada
+  const h1 = h % 360, h2 = (h1 + 40 + (h >> 9) % 80) % 360, gr = g.createLinearGradient(0, 0, 400, 400);
+  gr.addColorStop(0, `hsl(${h1} 70% 52%)`); gr.addColorStop(1, `hsl(${h2} 65% 30%)`); g.fillStyle = gr; g.fillRect(0, 0, 400, 400);
+  g.fillStyle = '#fff'; g.textAlign = 'center';
+  const fit = (txt, y, size, w, weight) => { g.font = `${weight} ${size}px -apple-system, system-ui, sans-serif`; let x = txt; while (x.length > 1 && g.measureText(x).width > w) x = x.slice(0, -2) + '…'; g.fillText(x, 200, y); };
+  g.font = '700 38px -apple-system, system-ui, sans-serif';
+  const lines = ['']; for (const w of t.title.trim().split(/\s+/)) { const k = lines.length - 1, n = (lines[k] + ' ' + w).trim(); if (lines[k] && g.measureText(n).width > 290) lines.push(w); else lines[k] = n; }
+  if (lines.length > 2) lines.splice(1, lines.length, lines.slice(1).join(' '));
+  lines.forEach((l, i) => fit(l, (lines.length > 1 ? 108 : 135) + i * 44, 38, 290, 700));
+  g.globalAlpha = .8; fit(t.artist || '', 268, 28, 300, 500);
+  labelMemo = [key, c.toDataURL('image/jpeg', .9)]; return labelMemo[1];
+}
 
 // Arranca o frena poco a poco, como un tocadiscos
 function ramp(to, ms){
@@ -70,3 +87,4 @@ audio.addEventListener('seeked', vinylArm);
 document.addEventListener('visibilitychange', vinylSync);
 new MutationObserver(vinylSync).observe($('#player'), {attributes: true, attributeFilter: ['class']});
 applyArtStyle();
+if (currentId && byId(currentId)) vinylArt(byId(currentId)); // si la canción cargó antes que este archivo

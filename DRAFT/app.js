@@ -447,8 +447,8 @@ function updateNowPlaying(){
   const artSet = (el) => { el.style.backgroundImage = u ? `url('${u}')` : ''; el.innerHTML = u ? '' : I.music; el.classList.add('art'); };
   artSet($('#miniArt')); artSet($('#playerArt'));
   $('#playerBg').style.backgroundImage = u ? `url('${u}')` : `linear-gradient(135deg, var(--accent), #222)`;
-  if (typeof vinylArt === 'function') vinylArt(u);
-  if (!u) songArt(t).then(src => { if (currentId !== t.id) return; if (typeof vinylArt === 'function') vinylArt(src); for (const el of [$('#miniArt'), $('#playerArt')]) { el.style.backgroundImage = `url('${src}')`; el.innerHTML = ''; } $('#playerBg').style.backgroundImage = `url('${src}')`; }).catch(() => {});
+  if (typeof vinylArt === 'function') vinylArt(t);
+  if (!u) songArt(t).then(src => { if (currentId !== t.id) return; for (const el of [$('#miniArt'), $('#playerArt')]) { el.style.backgroundImage = `url('${src}')`; el.innerHTML = ''; } $('#playerBg').style.backgroundImage = `url('${src}')`; }).catch(() => {});
   $('#miniTitle').textContent = $('#playerTitle').textContent = t.title;
   $('#miniArtist').textContent = $('#playerArtist').textContent = t.artist;
   if ('mediaSession' in navigator) {
@@ -676,7 +676,7 @@ function folderMenu(f){
 }
 
 /* ---------- Actualizar la app (botón en Ajustes) ---------- */
-const APP_VERSION = 33; // igual que VERSION en sw.js
+const APP_VERSION = 34; // igual que VERSION en sw.js
 async function updateApp(){
   const btn = $('#appUpd'); if (!btn || btn.disabled) return;
   if (!navigator.onLine) return toast('Necesitas internet para actualizar');
