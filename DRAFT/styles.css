@@ -333,3 +333,13 @@ html.full .mini,html.full .selbar{bottom:auto;top:calc(var(--H) - var(--tab-h) -
 .fn-img{display:inline-flex;align-items:center;gap:7px;margin-top:14px;padding:11px 18px;border-radius:999px;background:var(--accent);color:#fff;font-size:15px;font-weight:600}
 .fn-img svg{width:18px;height:18px}
 .fn-save{display:block;aspect-ratio:1;object-fit:contain;width:100%;max-width:340px;margin:0 auto 14px;border-radius:12px;-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto}
+
+/* v38: historial y reporte */
+.hi-rank{width:22px;margin-right:-2px;text-align:center;font-weight:800;color:var(--muted);flex-shrink:0;font-variant-numeric:tabular-nums}
+.hi-pad{margin:4px 16px 8px}
+.hi-new{background:var(--accent);color:#fff;border-radius:999px;padding:3px 9px;font-size:12px;font-weight:700}
+.track.gone{opacity:.5}
+.hi-bar{position:sticky;bottom:0;background:var(--bg2);padding-top:8px}
+.sheet .track{padding-left:4px;padding-right:4px}
+.card select,.card input[type=time]{-webkit-appearance:none;appearance:none;background:var(--bg3);color:var(--text);border:0;outline:0;border-radius:9px;padding:8px 12px;font:inherit;font-size:16px;color-scheme:dark}
+.hi-seg{padding-top:10px}
