@@ -1,7 +1,7 @@
 /* ---------- Copia de seguridad ----------
    Un solo archivo .musi con todo: canciones, portadas, letras, playlists, carpetas y ajustes.
    Se arma con los archivos que ya están guardados (no se cargan en memoria). */
-const BAK_KEYS = ['accent','appName','iconData','displayMode','lockMode','sleepMode','sort','repeat','shuffle','myLinks','artStyle'];
+const BAK_KEYS = ['accent','appName','iconData','displayMode','lockMode','sleepMode','sort','repeat','shuffle','myLinks','artStyle','repSched'];
 const BAK_MAGIC = 'MUSIBAK1';
 
 async function buildBackup(onStep){
@@ -17,6 +17,7 @@ async function buildBackup(onStep){
     const {cover, ...rest} = t;
     meta.tracks.push({...rest, audio: add(rec.blob), cover: cover ? add(cover) : null});
   }
+  meta.history = HI.plays; meta.reports = HI.reps;
   const head = new TextEncoder().encode(JSON.stringify(meta));
   const len = new Uint8Array(4); new DataView(len.buffer).setUint32(0, head.length);
   const d = new Date(), stamp = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -103,6 +104,10 @@ async function restoreBackup(file){
     }
     S.playlists.sort((a, b) => a.created - b.created);
     for (const [k, v] of Object.entries(meta.settings || {})) if (localStorage.getItem(k) == null) localStorage.setItem(k, v);
+    // Historial y reportes: se unen con los de este teléfono
+    const hiIds = new Set([...HI.plays, ...HI.reps].map(x => x.id));
+    for (const p of [...(meta.history || []), ...(meta.reports || [])]) if (!hiIds.has(p.id)) await DB.put('kv', p.tid ? {...p, tid: idMap[p.tid] || p.tid} : p);
+    await loadHistory();
     window.__importing = false;
     render(); applyBranding();
     sheet(`<h4>Copia restaurada</h4><div class="sub">${added} canciones recuperadas${skipped ? ` · ${skipped} ya estaban${useBackup ? ' (puestas como en la copia)' : ' (se quedaron igual)'}` : ''} · ${(meta.playlists || []).length} playlists</div>${findDupes().length ? `<div class="note">Hay ${findDupes().length} grupo(s) de canciones que parecen repetidas.</div><button class="opt" id="rsDup">Revisar repetidas</button>` : ''}<div class="bar"><button class="btn accent" id="rsOk">Listo</button></div>`, s => { s.querySelector('#rsOk').onclick = closeSheet; const d = s.querySelector('#rsDup'); if (d) d.onclick = dupesSheet; });

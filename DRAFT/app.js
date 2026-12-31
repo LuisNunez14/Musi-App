@@ -28,6 +28,7 @@ const I = {
   check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg>',
   chev:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>',
   phone:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="2" y="4" width="13" height="10" rx="1.5"/><path d="M5 18h7"/><rect x="16" y="8" width="6" height="12" rx="1.5"/></svg>',
+  clock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>',
   image:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg>',
 };
 const $ = s => document.querySelector(s);
@@ -537,7 +538,7 @@ function installTip(){
 
 // Barra de abajo: "Música" es el reproductor; está activa mientras esté abierto
 function syncTabs(){
-  const on = $('#player').classList.contains('open') ? 'music' : S.tab === 'devices' ? 'library' : S.tab;
+  const on = $('#player').classList.contains('open') ? 'music' : S.tab === 'devices' || S.tab === 'history' ? 'library' : S.tab;
   document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === on));
 }
 function renderMusic(){ // solo se ve si no hay ninguna canción puesta
@@ -579,7 +580,7 @@ function render(){
       } else {
         const loose = folderTracks(null).concat(S.tracks.filter(t => t.folderId && !S.folders.some(f => f.id === t.folderId)));
         const heardN = S.remote.length, sharing = localStorage.getItem('devHosting') === '1';
-        body += `<ul class="list" style="margin-top:4px"><li class="track folder-row" id="openDevices"><div class="art fic">${I.phone}</div><div class="meta"><div class="txt"><div class="t">Dispositivos</div><div class="a">${sharing ? 'Compartiendo tu música · ' : ''}${heardN ? heardN + ' escuchada' + (heardN === 1 ? '' : 's') + ' de otros equipos' : 'Escucha la música de tus otros equipos'}</div></div><span class="chev">${I.chev}</span></div></li></ul>
+        body += `<ul class="list" style="margin-top:4px"><li class="track folder-row" id="openDevices"><div class="art fic">${I.phone}</div><div class="meta"><div class="txt"><div class="t">Dispositivos</div><div class="a">${sharing ? 'Compartiendo tu música · ' : ''}${heardN ? heardN + ' escuchada' + (heardN === 1 ? '' : 's') + ' de otros equipos' : 'Escucha la música de tus otros equipos'}</div></div><span class="chev">${I.chev}</span></div></li>${historyRow()}</ul>
         <div class="sec-h"><span>Carpetas</span><button id="newFolder">${I.plus}Nueva carpeta</button></div>
           <ul class="list">${sortedFolders().map(f => {
             const c = S.tracks.filter(t => t.folderId === f.id).length;
@@ -589,7 +590,7 @@ function render(){
           <ul class="list">${sortList(loose).map(trackRow).join('')}</ul>
           <div class="note" style="text-align:center;margin:16px">${S.tracks.length} canciones en total</div>`;
       }
-    } else body = emptyHTML() + `<ul class="list"><li class="track folder-row" id="openDevices"><div class="art fic">${I.phone}</div><div class="meta"><div class="txt"><div class="t">Dispositivos</div><div class="a">Escucha la música de tus otros equipos</div></div><span class="chev">${I.chev}</span></div></li></ul>`;
+    } else body = emptyHTML() + `<ul class="list"><li class="track folder-row" id="openDevices"><div class="art fic">${I.phone}</div><div class="meta"><div class="txt"><div class="t">Dispositivos</div><div class="a">Escucha la música de tus otros equipos</div></div><span class="chev">${I.chev}</span></div></li>${historyRow()}</ul>`;
     v.innerHTML = installTip() + body;
   }
   else if (S.tab === 'playlists' && S.openPl) {
@@ -613,6 +614,7 @@ function render(){
     }).join('')}</div>` : `<div class="empty"><div class="big-ic">${I.list}</div><h2>Sin playlists</h2>Crea una playlist y añade tus canciones favoritas.<br><button id="newPl2">Crear playlist</button></div>`;
   }
   else if (S.tab === 'devices') renderDevices();
+  else if (S.tab === 'history') renderHistory();
   else if (S.tab === 'online') renderOnline();
   else if (S.tab === 'music') renderMusic();
   else if (S.tab === 'settings') renderSettings();
@@ -676,7 +678,7 @@ function folderMenu(f){
 }
 
 /* ---------- Actualizar la app (botón en Ajustes) ---------- */
-const APP_VERSION = 37; // igual que VERSION en sw.js
+const APP_VERSION = 38; // igual que VERSION en sw.js
 async function updateApp(){
   const btn = $('#appUpd'); if (!btn || btn.disabled) return;
   if (!navigator.onLine) return toast('Necesitas internet para actualizar');
@@ -739,6 +741,7 @@ async function renderSettings(){
   <div class="group"><h3>Letras</h3><div class="card"><div class="item"><div class="txt"><div class="t">Letras guardadas sin internet</div><div class="a" id="lyCount">${S.tracks.filter(t => t.lyrics).length} de ${S.tracks.length} canciones</div></div></div>
     <button class="item" id="lyAll" style="width:100%;color:var(--accent);font-weight:600;justify-content:center">Descargar todas las letras</button></div>
     <p class="note">Hazlo una vez con Wi‑Fi. Las letras quedan en tu teléfono y salen aunque no tengas internet. Las canciones nuevas que añadas: vuelve a tocarlo.</p></div>
+  <div class="group"><h3>Historial</h3><div class="card"><button class="item" id="openReport" style="width:100%"><span class="lbl" style="text-align:left">Reporte de más escuchadas</span><span class="chev">${I.chev}</span></button></div></div>
   <div class="group"><h3>Reproductor</h3><div class="card"><div class="chips" style="padding:12px">
     <button class="chip${artStyle()==='vinyl'?' on':''}" data-art="vinyl">Vinilo girando</button>
     <button class="chip${artStyle()==='jukebox'?' on':''}" data-art="jukebox">Jukebox</button>
@@ -1178,6 +1181,7 @@ function closePlayer(){ $('#player').classList.remove('open'); applySleepMode();
 /* ---------- Inicio ---------- */
 (async function init(){
   applyAccent(); syncModes(); setupMediaSession();
+  if (document.readyState === 'loading') await new Promise(r => document.addEventListener('DOMContentLoaded', r, {once:true})); // los demás archivos .js ya cargaron
   if ('serviceWorker' in navigator) {
     try { await navigator.serviceWorker.register('sw.js'); } catch (e) { console.warn('SW', e); }
   }
@@ -1204,5 +1208,6 @@ function closePlayer(){ $('#player').classList.remove('open'); applySleepMode();
   if (localStorage.getItem('justUpdated')) { localStorage.removeItem('justUpdated'); toast('App actualizada: versión ' + APP_VERSION); }
   applyBranding();
   if (typeof devicesInit === 'function') devicesInit();
+  historyInit();
   setTimeout(backfillVideoCovers, 2000);
 })();
