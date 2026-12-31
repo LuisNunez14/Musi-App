@@ -387,7 +387,7 @@ function renderRemoteLib(v){
   v.innerHTML = `<button class="back" id="devBack">${I.back}Dispositivos</button>
     <div class="pl-head"><div class="art fic" style="width:120px;height:120px;border-radius:24px">${I.phone}</div>
       <h2>Dispositivo ${esc(c.name)}</h2><div class="c">${esc(c.status)}${c.tracks ? ' · ' + c.tracks.length + ' canciones' : ''}</div></div>
-    ${c.tracks ? `<label class="search">${I.search}<input id="rq" type="search" placeholder="Buscar en ${esc(c.name)}" value="${esc(DEV.q)}"></label>
+    ${c.tracks ? `<label class="search">${I.search}<input id="rq" type="search" placeholder="Buscar en ${esc(c.name)}" value="${esc(DEV.q)}">${clearX}</label>
       <ul class="list">${rows}</ul>${!list.length ? '<div class="empty">Sin canciones</div>' : ''}
       <p class="note" style="margin:12px 16px">Cada canción se descarga completa antes de sonar y se guarda 30 días en "Escuchadas de otros dispositivos".</p>`
       : c.failed ? `<div class="empty">${esc(c.status)}<br><button id="devRetry">Reintentar</button></div>` : `<div class="empty">Conectando…</div>`}
