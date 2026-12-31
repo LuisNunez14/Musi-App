@@ -561,7 +561,7 @@ function render(){
     acts.innerHTML = `<button id="fMore">${I.more}</button>`;
     v.innerHTML = `<button class="back" id="fBack">${I.back}Biblioteca</button>
       <div class="pl-head">${artHTML(all.find(t => t.cover) || all[0])}<h2>${esc(f.name)}</h2><div class="c">${all.length} canciones · ${fmt(all.reduce((s,t)=>s+(t.duration||0),0))}</div></div>
-      ${all.length ? `<label class="search">${I.search}<input id="q" type="search" placeholder="Buscar en esta carpeta" value="${esc(S.query)}"></label>${sortRow()}<div class="row-actions"><button id="playAll">${I.play}Reproducir</button><button id="shuffleAll">${I.shuffle}Aleatorio</button></div>` : ''}
+      ${all.length ? `<label class="search">${I.search}<input id="q" type="search" placeholder="Buscar en esta carpeta" value="${esc(S.query)}">${clearX}</label>${sortRow()}<div class="row-actions"><button id="playAll">${I.play}Reproducir</button><button id="shuffleAll">${I.shuffle}Aleatorio</button></div>` : ''}
       <ul class="list">${tracks.map(trackRow).join('')}</ul>
       ${!all.length ? `<div class="empty">Carpeta vacía.<br>En la Biblioteca toca <b>Seleccionar</b>, marca canciones y toca <b>Mover</b>.<br><button id="fAddSongs">Añadir canciones</button></div>` : ''}`;
   }
@@ -572,7 +572,7 @@ function render(){
     const q = S.query.trim();
     let body = '';
     if (S.tracks.length) {
-      body += `<label class="search">${I.search}<input id="q" type="search" placeholder="Buscar canciones o artistas" value="${esc(S.query)}"></label>${sortRow()}
+      body += `<label class="search">${I.search}<input id="q" type="search" placeholder="Buscar canciones o artistas" value="${esc(S.query)}">${clearX}</label>${sortRow()}
         <div class="row-actions"><button id="playAll">${I.play}Reproducir todo</button><button id="shuffleAll">${I.shuffle}Aleatorio</button></div>`;
       if (q) {
         const list = filtered(sortedTracks());
@@ -678,7 +678,7 @@ function folderMenu(f){
 }
 
 /* ---------- Actualizar la app (botón en Ajustes) ---------- */
-const APP_VERSION = 38; // igual que VERSION en sw.js
+const APP_VERSION = 39; // igual que VERSION en sw.js
 async function updateApp(){
   const btn = $('#appUpd'); if (!btn || btn.disabled) return;
   if (!navigator.onLine) return toast('Necesitas internet para actualizar');
@@ -1132,6 +1132,12 @@ document.addEventListener('click', e => {
     if (id === currentId) return openPlayer();
     return playTrack(id, visibleIds());
   }
+});
+// La "x" de los buscadores (styles.css la esconde cuando no hay texto)
+const clearX = '<button type="button" class="s-x" aria-label="Borrar la búsqueda">✕</button>';
+document.addEventListener('click', e => {
+  const x = e.target.closest('.s-x'); if (!x) return;
+  e.preventDefault(); const i = x.parentNode.querySelector('input'); i.value = ''; i.focus(); i.dispatchEvent(new Event('input', {bubbles: true}));
 });
 document.addEventListener('input', e => {
   if (e.target.id === 'q') {
