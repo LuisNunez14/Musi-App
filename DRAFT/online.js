@@ -144,11 +144,31 @@ function linksHTML(){
   return `<div class="sec-h" style="margin-top:14px"><span>Mis enlaces</span><button id="lkAdd">${I.plus}Añadir</button></div>` +
     (l.length ? group('mp3') + group('foto') : '<div class="note" style="margin:4px 16px">Añade aquí las páginas que usas para la música en MP3 y para la foto de la canción.</div>');
 }
+// Saca el enlace de lo que se pegó: muchas apps copian "Título https://…" junto
+function linkFrom(txt){
+  const t = String(txt || '').replace(/[\u200b-\u200f\u2060\ufeff]/g, '').trim(), m = t.match(/https?:\/\/[^\s"'<>]+/i);
+  const raw = m ? m[0] : t.split(/\s+/).find(w => /^(?:[\p{L}\p{N}-]+\.)+\p{L}{2,}(?:[/:?#]\S*)?$/iu.test(w.replace(/[.,;)]+$/, '')));
+  const u = raw ? webURL((m ? '' : 'https://') + raw.replace(/[.,;]+$/, '')) : '';
+  return u && new URL(u).hostname.includes('.') ? u : '';
+}
+// Lee lo copiado. En iPhone sale un globito "Pegar" que hay que tocar. Safari a veces copia el enlace sin texto normal.
+async function readCopied(){
+  const c = navigator.clipboard; if (!c) return null;
+  if (c.read) try {
+    let txt = '';
+    for (const it of await c.read()) for (const k of ['text/uri-list', 'text/plain', 'text/html']) if (it.types.includes(k)) {
+      let v = await (await it.getType(k)).text(); if (k === 'text/html') { const a = new DOMParser().parseFromString(v, 'text/html').querySelector('a[href]'); v = a ? a.getAttribute('href') : ''; }
+      if (linkFrom(v)) return v; txt = txt || v;
+    }
+    return txt;
+  } catch (e) { if (e.name === 'NotAllowedError') return null; }
+  try { return await c.readText(); } catch { return null; }
+}
 function linkSheet(id){
   const l = myLinks(), x = l.find(y => y.id === id) || {name: '', url: '', kind: 'mp3'};
   let kind = x.kind === 'foto' ? 'foto' : 'mp3';
   sheet(`<h4>${x.id ? 'Editar enlace' : 'Añadir enlace'}</h4>
-    <input class="field" id="lkUrl" type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc(x.url)}" placeholder="Pega el enlace de la página">
+    <div class="lk-row"><input class="field" id="lkUrl" type="text" inputmode="url" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc(x.url)}" placeholder="Enlace de la página"><button class="btn" id="lkPaste">Pegar</button></div>
     <input class="field" id="lkName" maxlength="60" value="${esc(x.name)}" placeholder="Nombre (opcional)">
     <div class="chips" style="padding:2px 0 14px">${Object.entries(LINK_KINDS).map(([k, n]) => `<button class="chip${k === kind ? ' on' : ''}" data-kind="${k}" style="background-color:${k === kind ? '' : 'var(--bg3)'}">${n}</button>`).join('')}</div>
     <div class="bar">${x.id ? '<button class="btn danger" id="lkDel">Borrar</button>' : '<button class="btn" id="lkNo">Cancelar</button>'}<button class="btn accent" id="lkOk">Guardar</button></div>`, s => {
@@ -156,9 +176,14 @@ function linkSheet(id){
     const no = s.querySelector('#lkNo'), del = s.querySelector('#lkDel');
     if (no) no.onclick = closeSheet;
     if (del) del.onclick = () => { closeSheet(); setMyLinks(l.filter(y => y.id !== x.id)); toast('Enlace borrado'); };
+    s.querySelector('#lkPaste').onclick = async () => {
+      const inp = s.querySelector('#lkUrl'), txt = await readCopied(); if (!inp.isConnected) return;
+      const u = linkFrom(txt); if (u) { inp.value = u; return; }
+      toast(txt === null ? 'No se pudo leer lo copiado. Mantén el dedo en la casilla y toca Pegar' : 'Lo que copiaste no tiene un enlace');
+      if (txt === null) inp.focus();
+    };
     s.querySelector('#lkOk').onclick = () => {
-      let u = s.querySelector('#lkUrl').value.trim(); if (u && !/^[a-z][a-z\d+.-]*:/i.test(u)) u = 'https://' + u;
-      u = webURL(u); if (!u || !new URL(u).hostname.includes('.')) return toast('Ese enlace no es válido');
+      const u = linkFrom(s.querySelector('#lkUrl').value); if (!u) return toast('Ese enlace no es válido');
       const y = {id: x.id || uid(), name: s.querySelector('#lkName').value.trim() || new URL(u).hostname.replace(/^www\./, ''), url: u, kind};
       closeSheet(); setMyLinks(x.id ? l.map(z => z.id === x.id ? y : z) : l.concat(y)); toast('Enlace guardado');
     };
