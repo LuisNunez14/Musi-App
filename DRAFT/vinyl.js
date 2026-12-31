@@ -3,8 +3,6 @@
 'use strict';
 
 const VN = { spin: null, raf: 0, wait: 0, run: false };
-const ART_NEXT = { vinyl: 'jukebox', jukebox: 'image', image: 'vinyl' };
-const artStyle = () => { const v = localStorage.getItem('artStyle'); return ART_NEXT[v] ? v : 'vinyl'; };
 const vinylOn = () => artStyle() === 'vinyl';
 const ARM = { rest: -11, start: 1, end: 18.5 }; // grados: apartado, borde del disco, junto a la etiqueta
 
@@ -34,15 +32,17 @@ function applyArtStyle(){
   const st = artStyle(), nx = ART_NEXT[st];
   $('#player').classList.toggle('vinyl-on', st === 'vinyl');
   $('#player').classList.toggle('juke-on', st === 'jukebox');
+  $('#player').classList.toggle('cass-on', st === 'cassette');
   const ic = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${d}</svg>`;
   // El botón muestra el estilo que sigue
   $('#btnArt').innerHTML = {image: I.image + '<span>Imagen</span>', vinyl: ic('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/>') + '<span>Vinilo</span>',
-    jukebox: ic('<path d="M5 21V10a7 7 0 0 1 14 0v11Z"/><path d="M9 13v-3a3 3 0 0 1 6 0v3ZM9 17h6"/>') + '<span>Jukebox</span>'}[nx];
-  $('#btnArt').setAttribute('aria-label', {image: 'Mostrar la imagen', vinyl: 'Mostrar el vinilo', jukebox: 'Mostrar el jukebox'}[nx]);
+    jukebox: ic('<path d="M5 21V10a7 7 0 0 1 14 0v11Z"/><path d="M9 13v-3a3 3 0 0 1 6 0v3ZM9 17h6"/>') + '<span>Jukebox</span>',
+    cassette: ic('<rect x="2.5" y="5" width="19" height="14" rx="2"/><circle cx="8" cy="11" r="2"/><circle cx="16" cy="11" r="2"/><path d="M7 19l1.5-3h7l1.5 3"/>') + '<span>Cassette</span>'}[nx];
+  $('#btnArt').setAttribute('aria-label', {image: 'Mostrar la imagen', vinyl: 'Mostrar el vinilo', jukebox: 'Mostrar el jukebox', cassette: 'Mostrar el cassette'}[nx]);
   vinylSync();
 }
 // La foto de la canción va en el centro. Si no tiene, una etiqueta con su nombre, como en los discos de verdad.
-function vinylArt(t){ const u = coverURL(t) || labelArt(t); $('#vnLabel').style.backgroundImage = `url('${u}')`; jukeArt(t, u); }
+function vinylArt(t){ const u = coverURL(t) || labelArt(t); $('#vnLabel').style.backgroundImage = `url('${u}')`; jukeArt(t, u); cassArt(t, u); }
 let labelMemo = ['', ''];
 function labelArt(t){
   const key = t.id + t.title + t.artist; if (labelMemo[0] === key) return labelMemo[1];
@@ -80,7 +80,7 @@ function vinylArm(){
   $('#vnArm').style.transform = `rotate(${deg.toFixed(2)}deg)`;
 }
 function vinylSync(){
-  vinylArm(); jukeSync();
+  vinylArm(); jukeSync(); cassSync();
   // Solo gira cuando se ve, para no gastar batería
   const run = !audio.paused && vinylOn() && $('#player').classList.contains('open') && !document.hidden;
   if (run === VN.run) return;

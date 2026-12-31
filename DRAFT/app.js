@@ -676,7 +676,7 @@ function folderMenu(f){
 }
 
 /* ---------- Actualizar la app (botón en Ajustes) ---------- */
-const APP_VERSION = 35; // igual que VERSION en sw.js
+const APP_VERSION = 36; // igual que VERSION en sw.js
 async function updateApp(){
   const btn = $('#appUpd'); if (!btn || btn.disabled) return;
   if (!navigator.onLine) return toast('Necesitas internet para actualizar');
@@ -742,6 +742,7 @@ async function renderSettings(){
   <div class="group"><h3>Reproductor</h3><div class="card"><div class="chips" style="padding:12px">
     <button class="chip${artStyle()==='vinyl'?' on':''}" data-art="vinyl">Vinilo girando</button>
     <button class="chip${artStyle()==='jukebox'?' on':''}" data-art="jukebox">Jukebox</button>
+    <button class="chip${artStyle()==='cassette'?' on':''}" data-art="cassette">Cassette</button>
     <button class="chip${artStyle()==='image'?' on':''}" data-art="image">Imagen de la canción</button></div></div></div>
   <div class="group"><h3>Display</h3><div class="card"><div class="chips" style="padding:12px">
     <button class="chip${displayMode()==='song'?' on':''}" data-display="song">Imagen de la canción</button>
@@ -915,6 +916,9 @@ function editTrack(t){
   });
 }
 // Imagen de la canción para la pantalla de bloqueo (iPhone no muestra enlaces blob:, así que va como data:)
+// Estilo del reproductor y cuál sigue al tocar el botón (vinyl.js, jukebox.js, cassette.js)
+const ART_NEXT = { vinyl: 'jukebox', jukebox: 'cassette', cassette: 'image', image: 'vinyl' };
+const artStyle = () => { const v = localStorage.getItem('artStyle'); return ART_NEXT[v] ? v : 'vinyl'; };
 function displayMode(){ return localStorage.getItem('displayMode') || 'song'; }
 const songArtCache = new Map();
 async function songArt(t){
