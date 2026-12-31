@@ -328,3 +328,8 @@ html.full .mini,html.full .selbar{bottom:auto;top:calc(var(--H) - var(--tab-h) -
 .cs-hub{will-change:transform}
 .cs-hub,.cs text{user-select:none;-webkit-user-select:none}
 #csT,#csA{font-family:'Bradley Hand',Noteworthy,'Segoe Print','Comic Sans MS',cursive}
+
+/* v37: guardar la imagen de una canción buscada */
+.fn-img{display:inline-flex;align-items:center;gap:7px;margin-top:14px;padding:11px 18px;border-radius:999px;background:var(--accent);color:#fff;font-size:15px;font-weight:600}
+.fn-img svg{width:18px;height:18px}
+.fn-save{display:block;aspect-ratio:1;object-fit:contain;width:100%;max-width:340px;margin:0 auto 14px;border-radius:12px;-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto}

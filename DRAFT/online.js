@@ -32,7 +32,7 @@ async function findApple(q){
   return (j.results || []).filter(x => x.trackName).map(x => {
     const art = webURL(x.artworkUrl100);
     return {id: 'a' + x.trackId, title: x.trackName, artist: x.artistName || '', album: x.collectionName || '', year: (x.releaseDate || '').slice(0, 4), genre: x.primaryGenreName || '',
-      duration: (x.trackTimeMillis || 0) / 1000, thumb: art, cover: art.replace(/\/100x100bb\./, '/600x600bb.'), page: webURL(x.trackViewUrl), src: 'Apple Music'};
+      duration: (x.trackTimeMillis || 0) / 1000, thumb: art, cover: art.replace(/\/100x100bb\./, '/600x600bb.'), big: art.replace(/\/100x100bb\./, '/1200x1200bb.'), page: webURL(x.trackViewUrl), src: 'Apple Music'};
   });
 }
 async function findDeezer(q){
@@ -50,7 +50,7 @@ async function findMB(q){
   return (j.recordings || []).map(x => {
     const r = (x.releases || [])[0], art = r ? 'https://coverartarchive.org/release/' + encodeURIComponent(r.id) + '/front-' : '';
     return {id: 'm' + x.id, title: x.title, artist: (x['artist-credit'] || []).map(a => a.name + (a.joinphrase || '')).join(''), album: r ? r.title : '', year: (x['first-release-date'] || '').slice(0, 4), genre: '',
-      duration: (x.length || 0) / 1000, thumb: art && art + '250', cover: art && art + '500', page: ''};
+      duration: (x.length || 0) / 1000, thumb: art && art + '250', cover: art && art + '500', big: art && art + '1200', page: ''};
   });
 }
 async function findLrc(q){ // último recurso: el catálogo de letras (sin foto)
@@ -86,6 +86,44 @@ async function songLyrics(s){
     if (s.ly.text === '') s.ly = 'none';
   } catch (e) { console.warn('letra', e); s.ly = 'error'; }
   if (FN.song === s) drawOnline();
+}
+
+/* ---------- Guardar la imagen ---------- */
+const touchUI = () => matchMedia('(pointer: coarse)').matches;
+// Se baja al abrir la canción: el iPhone solo muestra el menú de compartir justo después del toque
+function songImage(s){
+  if (!s.img) s.img = (async () => {
+    for (const u of [...new Set([s.big, s.cover])].filter(Boolean)) {
+      const c = new AbortController(), to = setTimeout(() => c.abort(), 12000);
+      try {
+        const r = await fetch(u, {credentials: 'omit', cache: 'no-store', signal: c.signal}), b = r.ok && await r.blob();
+        if (b && /^image\//.test(b.type) && b.size) return new File([b], (songName(s).replace(/[\\/:*?"<>|\s]+/g, ' ').trim().slice(0, 80) || 'imagen') + '.' + (b.type === 'image/png' ? 'png' : 'jpg'), {type: b.type});
+      } catch (e) { console.warn('imagen', e); } finally { clearTimeout(to); }
+    }
+    s.img = null; return null; // se podrá volver a intentar
+  })();
+  return s.img;
+}
+async function saveSongImage(s){
+  const slow = setTimeout(() => toast('Bajando la imagen…'), 400), f = await songImage(s); clearTimeout(slow);
+  if (f && !touchUI()) { // computadora: descarga normal
+    const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    return toast('Imagen descargada');
+  }
+  if (await shareImage(f) || FN.song !== s || S.tab !== 'online') return;
+  // Si el sitio no deja bajarla o el iPhone no abre el menú: se muestra para guardarla con el dedo
+  const src = f ? URL.createObjectURL(f) : s.cover;
+  sheet(`<h4>Guardar imagen</h4><div class="note" id="imNote" style="margin:0 0 12px">Mantén el dedo sobre la imagen y toca <b>Guardar en Fotos</b>.</div><img class="fn-save" src="${esc(src)}" alt="${esc(songName(s))}">
+    <div class="bar"><button class="btn" id="imNo">Cerrar</button>${f ? '<button class="btn accent" id="imOk">Guardar</button>' : ''}</div>`, el => {
+    el.querySelector('img').onerror = ev => { ev.target.remove(); el.querySelector('#imNote').textContent = 'No se pudo cargar la imagen de esta canción.'; };
+    el.querySelector('#imNo').onclick = closeSheet;
+    const ok = el.querySelector('#imOk'); if (ok) ok.onclick = async () => { if (await shareImage(f)) closeSheet(); };
+  });
+}
+// Abre el menú del teléfono, donde sale "Guardar imagen". Va solo el archivo: con texto, esa opción puede no salir.
+async function shareImage(f){
+  try { if (!f || !navigator.canShare || !navigator.canShare({files: [f]})) return false; await navigator.share({files: [f]}); return true; }
+  catch (e) { return e.name === 'AbortError'; } // lo cerró el usuario
 }
 
 /* ---------- Mis enlaces ---------- */
@@ -153,6 +191,7 @@ function songHTML(s){
     : ly === 'error' ? '<div class="note">No se pudo cargar la letra. <button id="fnLy" style="color:var(--accent);font-weight:600">Reintentar</button></div>' : `<div class="fn-ly">${esc(ly.text)}</div><div class="note">${esc(ly.name)} · LRCLIB</div>`;
   return `<button class="back" id="fnBack">${I.back}Resultados</button>
     <div class="pl-head fn-head">${bgArt(s.cover)}<h2>${esc(s.title)}</h2><div class="fn-artist">${esc(s.artist)}</div><div class="c">${esc([s.album, s.year, s.genre, s.duration ? fmt(s.duration) : ''].filter(Boolean).join(' · '))}</div>
+      ${s.cover ? `<button class="fn-img" id="fnImg">${I.image}Guardar imagen en Fotos</button>` : ''}
       ${s.page ? `<a class="fn-apple" href="${esc(s.page)}" target="_blank" rel="noopener">Ver en ${esc(s.src)}</a>` : ''}</div>
     <div class="fn-yt"><div class="k">Enlace de YouTube</div><a href="${esc(url)}" target="_blank" rel="noopener">Ver «${esc(s.title)}» en YouTube</a>
       <div class="row-actions" style="padding:10px 0 0"><button data-copy="${esc(url)}" data-ok="Enlace copiado">Copiar enlace</button><button data-copy="${esc(songName(s))}" data-ok="Nombre copiado">Copiar nombre</button></div></div>
@@ -171,12 +210,14 @@ document.addEventListener('click', async e => {
   if (t.closest('#fnBack')) { FN.song = null; drawOnline(); $('#view').scrollTop = FN.scroll || 0; return; }
   if (t.closest('#fnRetry')) return findSongs();
   if (t.closest('#fnLy')) return songLyrics(FN.song);
+  if (t.closest('#fnImg')) return saveSongImage(FN.song);
   if (t.closest('#lkAdd')) return linkSheet();
   const ed = t.closest('[data-lkedit]'); if (ed) return linkSheet(ed.dataset.lkedit);
   const cp = t.closest('[data-copy]'); if (cp) return toast(await copyText(cp.dataset.copy) ? cp.dataset.ok : 'No se pudo copiar');
   const r = t.closest('[data-song]'); if (r) {
     const s = FN.items.find(x => x.id === r.dataset.song); if (!s) return;
     FN.scroll = $('#view').scrollTop; FN.song = s; drawOnline(); $('#view').scrollTop = 0;
+    if (s.cover) songImage(s);
     if (!s.ly || s.ly === 'error') songLyrics(s);
   }
 });
