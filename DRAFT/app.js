@@ -447,7 +447,8 @@ function updateNowPlaying(){
   const artSet = (el) => { el.style.backgroundImage = u ? `url('${u}')` : ''; el.innerHTML = u ? '' : I.music; el.classList.add('art'); };
   artSet($('#miniArt')); artSet($('#playerArt'));
   $('#playerBg').style.backgroundImage = u ? `url('${u}')` : `linear-gradient(135deg, var(--accent), #222)`;
-  if (!u) songArt(t).then(src => { if (currentId !== t.id) return; for (const el of [$('#miniArt'), $('#playerArt')]) { el.style.backgroundImage = `url('${src}')`; el.innerHTML = ''; } $('#playerBg').style.backgroundImage = `url('${src}')`; }).catch(() => {});
+  if (typeof vinylArt === 'function') vinylArt(u);
+  if (!u) songArt(t).then(src => { if (currentId !== t.id) return; if (typeof vinylArt === 'function') vinylArt(src); for (const el of [$('#miniArt'), $('#playerArt')]) { el.style.backgroundImage = `url('${src}')`; el.innerHTML = ''; } $('#playerBg').style.backgroundImage = `url('${src}')`; }).catch(() => {});
   $('#miniTitle').textContent = $('#playerTitle').textContent = t.title;
   $('#miniArtist').textContent = $('#playerArtist').textContent = t.artist;
   if ('mediaSession' in navigator) {
@@ -464,6 +465,7 @@ function syncPlayState(){
   $('#miniPlay').innerHTML = playing ? I.pause : I.play;
   $('#btnPlay').innerHTML = playing ? I.pause : I.play;
   $('#playerArt').classList.toggle('paused', !playing);
+  if (typeof vinylSync === 'function') vinylSync();
   if ('mediaSession' in navigator) navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
 }
 let seeking = false;
@@ -674,7 +676,7 @@ function folderMenu(f){
 }
 
 /* ---------- Actualizar la app (botón en Ajustes) ---------- */
-const APP_VERSION = 32; // igual que VERSION en sw.js
+const APP_VERSION = 33; // igual que VERSION en sw.js
 async function updateApp(){
   const btn = $('#appUpd'); if (!btn || btn.disabled) return;
   if (!navigator.onLine) return toast('Necesitas internet para actualizar');
@@ -737,6 +739,9 @@ async function renderSettings(){
   <div class="group"><h3>Letras</h3><div class="card"><div class="item"><div class="txt"><div class="t">Letras guardadas sin internet</div><div class="a" id="lyCount">${S.tracks.filter(t => t.lyrics).length} de ${S.tracks.length} canciones</div></div></div>
     <button class="item" id="lyAll" style="width:100%;color:var(--accent);font-weight:600;justify-content:center">Descargar todas las letras</button></div>
     <p class="note">Hazlo una vez con Wi‑Fi. Las letras quedan en tu teléfono y salen aunque no tengas internet. Las canciones nuevas que añadas: vuelve a tocarlo.</p></div>
+  <div class="group"><h3>Reproductor</h3><div class="card"><div class="chips" style="padding:12px">
+    <button class="chip${localStorage.getItem('artStyle')!=='image'?' on':''}" data-art="vinyl">Vinilo girando</button>
+    <button class="chip${localStorage.getItem('artStyle')==='image'?' on':''}" data-art="image">Imagen de la canción</button></div></div></div>
   <div class="group"><h3>Display</h3><div class="card"><div class="chips" style="padding:12px">
     <button class="chip${displayMode()==='song'?' on':''}" data-display="song">Imagen de la canción</button>
     <button class="chip${displayMode()==='app'?' on':''}" data-display="app">Logo de la app</button></div>
@@ -1099,6 +1104,7 @@ document.addEventListener('click', e => {
   if (t.closest('#rsBtn')) return restorePick();
   if (t.closest('#dpBtn')) return dupesSheet();
   if (t.closest('#lyAll')) return typeof downloadAllLyrics === 'function' && downloadAllLyrics();
+  const ar = t.closest('[data-art]'); if (ar) return setArtStyle(ar.dataset.art);
   const dm = t.closest('[data-display]'); if (dm) { localStorage.setItem('displayMode', dm.dataset.display); updateNowPlaying(); render(); return toast('Display actualizado'); }
   const lk = t.closest('[data-lock]'); if (lk) { localStorage.setItem('lockMode', lk.dataset.lock); setupMediaSession(); render(); return toast('Pantalla de bloqueo actualizada'); }
   if (t.closest('#linkFolder')) return linkAppFolder();
