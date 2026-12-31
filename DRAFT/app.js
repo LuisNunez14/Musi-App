@@ -676,7 +676,7 @@ function folderMenu(f){
 }
 
 /* ---------- Actualizar la app (botón en Ajustes) ---------- */
-const APP_VERSION = 36; // igual que VERSION en sw.js
+const APP_VERSION = 37; // igual que VERSION en sw.js
 async function updateApp(){
   const btn = $('#appUpd'); if (!btn || btn.disabled) return;
   if (!navigator.onLine) return toast('Necesitas internet para actualizar');
