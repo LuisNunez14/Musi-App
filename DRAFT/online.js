@@ -182,15 +182,12 @@ function drawOnline(){
   const el = $('#fnRes'); if (S.tab !== 'online' || !el) return;
   $('#fnForm').classList.toggle('hidden', !!FN.song);
   const msg = (h, p, btn = '') => `<div class="empty" style="padding:36px 30px 20px"><h2>${h}</h2>${p}${btn}</div>`;
-  if (FN.song) { // la página de la canción se actualiza por partes, para no reiniciar el video
-    if (!$('#fnVid') || el.dataset.cur !== FN.song.id) { el.dataset.cur = FN.song.id; el.innerHTML = songHTML(FN.song); drawVideo(FN.song); }
-    $('#fnLyr').innerHTML = lyrHTML(FN.song); $('#fnLinks').innerHTML = linksHTML(); return;
-  }
-  el.dataset.cur = ''; let h;
+  if (FN.song) { el.innerHTML = songHTML(FN.song) + linksHTML(); return; }
+  let h;
   if (!navigator.onLine) h = msg('Sin internet', 'Este buscador necesita conexión. La música de tu biblioteca sigue sonando sin internet.');
   else if (FN.state === 'loading') h = '<div class="empty">Buscando…</div>';
   else if (FN.state === 'error') h = msg('No se pudo buscar', 'Revisa tu internet e inténtalo de nuevo.', `<br><button id="fnRetry">Reintentar</button><div class="note" style="margin-top:16px">${esc(FN.why.join(' · '))}</div>`);
-  else if (FN.state === 'idle') h = msg('Busca una canción', 'Verás su foto, artista, letra, video y un enlace a YouTube.');
+  else if (FN.state === 'idle') h = msg('Busca una canción', 'Verás su foto, artista, letra y un enlace a YouTube.');
   else h = (FN.items.length ? `<ul class="list">${FN.items.map(s => `<li class="track" data-song="${esc(s.id)}">${bgArt(s.thumb)}<div class="meta"><div class="txt"><div class="t">${esc(s.title)}</div><div class="a">${esc([s.artist, s.album].filter(Boolean).join(' · '))}</div></div><span class="dur">${s.duration ? fmt(s.duration) : ''}</span><span class="chev">${I.chev}</span></div></li>`).join('')}</ul>`
     : msg('Sin resultados', 'Prueba con menos palabras, o búscala en YouTube.', `<br><a class="ytgo" href="${esc(ytLink({title: FN.done}))}" target="_blank" rel="noopener">Buscar en YouTube</a>`));
   el.innerHTML = h + linksHTML();
@@ -206,9 +203,9 @@ function songHTML(s){
     <div class="pl-head fn-head">${bgArt(s.cover)}<h2>${esc(s.title)}</h2><div class="fn-artist">${esc(s.artist)}</div><div class="c">${esc([s.album, s.year, s.genre, s.duration ? fmt(s.duration) : ''].filter(Boolean).join(' · '))}</div>
       ${s.cover ? `<button class="fn-img" id="fnImg">${I.image}Guardar imagen en Fotos</button>` : ''}
       ${s.page ? `<a class="fn-apple" href="${esc(s.page)}" target="_blank" rel="noopener">Ver en ${esc(s.src)}</a>` : ''}</div>
-    <div class="fn-yt"><div class="k">Video</div><div id="fnVid"></div><div class="k">Enlace de YouTube</div><a href="${esc(url)}" target="_blank" rel="noopener">Ver «${esc(s.title)}» en YouTube</a>
+    <div class="fn-yt"><div class="k">Enlace de YouTube</div><a href="${esc(url)}" target="_blank" rel="noopener">Ver «${esc(s.title)}» en YouTube</a>
       <div class="row-actions" style="padding:10px 0 0"><button data-copy="${esc(url)}" data-ok="Enlace copiado">Copiar enlace</button><button data-copy="${esc(songName(s))}" data-ok="Nombre copiado">Copiar nombre</button></div></div>
-    <div class="sec-h"><span>Letra</span></div><div style="padding:0 16px" id="fnLyr"></div><div id="fnLinks"></div>`;
+    <div class="sec-h"><span>Letra</span></div><div style="padding:0 16px">${lyrHTML(s)}</div>`;
 }
 async function copyText(txt){
   try { await navigator.clipboard.writeText(txt); return true; } catch {}
@@ -231,7 +228,6 @@ document.addEventListener('click', async e => {
     const s = FN.items.find(x => x.id === r.dataset.song); if (!s) return;
     FN.scroll = $('#view').scrollTop; FN.song = s; drawOnline(); $('#view').scrollTop = 0;
     if (s.cover) songImage(s);
-    if (!s.vid || s.vid === 'none') songVideo(s);
     if (!s.ly || s.ly === 'error') songLyrics(s);
   }
 });
