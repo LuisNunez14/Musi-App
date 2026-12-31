@@ -344,20 +344,6 @@ html.full .mini,html.full .selbar{bottom:auto;top:calc(var(--H) - var(--tab-h) -
 .card select,.card input[type=time]{-webkit-appearance:none;appearance:none;background:var(--bg3);color:var(--text);border:0;outline:0;border-radius:9px;padding:8px 12px;font:inherit;font-size:16px;color-scheme:dark}
 .hi-seg{padding-top:10px}
 
-/* v39: video de la canción buscada */
-.vd-note{margin:6px 0 10px}
-.vd-box{position:relative;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#000;margin:6px 0 0}
-.vd-box iframe,.vd-play{position:absolute;inset:0;width:100%;height:100%;border:0}
-.vd-play{background:#000 center/cover;display:flex;align-items:center;justify-content:center}
-.vd-play i{width:62px;height:62px;border-radius:50%;background:rgba(0,0,0,.68);color:#fff;display:flex;align-items:center;justify-content:center}
-.vd-play i svg{width:30px;height:30px}
-.row-actions.vd-act{padding:10px 0 14px}
-.vd-x{display:none;position:absolute;z-index:1;width:40px;height:40px;border-radius:50%;background:rgba(40,40,48,.85);color:#fff;font-size:18px;align-items:center;justify-content:center}
-.vd-box.big{position:fixed;top:0;left:0;width:100vw;height:var(--H,100vh);aspect-ratio:auto;margin:0;border-radius:0;z-index:70}
-.vd-box.big .vd-x{display:flex;top:calc(var(--safe-t) + 10px);left:14px}
-.vd-box.big iframe{inset:auto;left:50%;top:50%;width:min(100vw,177.78vh);height:min(56.25vw,100vh);transform:translate(-50%,-50%)}
-/* con el teléfono vertical, el video se acuesta para llenar la pantalla */
-@media (orientation:portrait) and (max-width:600px){.vd-box.big iframe{width:min(var(--H,100vh) - var(--safe-t) - var(--safe-b) - 120px,177.78vw);height:min((var(--H,100vh) - var(--safe-t) - var(--safe-b) - 120px)*.5625,100vw);transform:translate(-50%,-50%) rotate(90deg)}}
 /* v39: la "x" de los buscadores */
 .search input{min-width:0}
 .search input::-webkit-search-cancel-button{display:none}
