@@ -13,7 +13,7 @@ function videoHTML(s){
 }
 /* Algunos videos están bloqueados fuera de YouTube. ytlink.js deja en s.plays los que sí se pueden ver aquí; si no lo sabe (sin clave), se intenta con el del enlace. */
 const vidList = s => Array.isArray(s.plays) ? s.plays : [s.vid];
-const noteText = s => { const v = vidList(s)[s.pi]; return !v || v === s.vid ? '' : s.pi && vidList(s)[0] === s.vid && !s.blocked ? 'Esta es otra versión de la canción.' : 'El video oficial no se puede ver aquí. Esta es otra versión.'; };
+const noteText = s => { const v = vidList(s)[s.pi]; return (s.aud || []).includes(v) ? 'Solo audio: se ve la portada o la letra, no el video. Deja esta pantalla abierta mientras suena.' : !v || v === s.vid ? '' : s.pi && vidList(s)[0] === s.vid && !s.blocked ? 'Esta es otra versión de la canción.' : 'El video oficial no se puede ver aquí. Esta es otra versión.'; };
 const blockedHTML = s => `<div class="vd-no" id="vdNo"><div>YouTube no deja ver este video aquí. Puede ser el artista o tu Wi-Fi.</div><a href="${watchURL(s.vid)}" target="_blank" rel="noopener">Ver en YouTube</a></div>`;
 const vidSrc = id => `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&playsinline=1&rel=0&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
 // Cambia de versión en el mismo cuadro, para no salir de pantalla completa
