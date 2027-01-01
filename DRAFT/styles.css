@@ -354,3 +354,9 @@ html.full .mini,html.full .selbar{bottom:auto;top:calc(var(--H) - var(--tab-h) -
 .lk-row{display:flex;gap:8px;margin-bottom:10px;-webkit-user-select:text;user-select:text}
 .lk-row .field{flex:1;min-width:0;margin:0;-webkit-touch-callout:default}
 .lk-row .btn{flex-shrink:0;padding:0 16px;background:var(--bg3);color:var(--accent);font-weight:700}
+
+/* v42: enlace exacto de YouTube */
+.yt-msg{font-size:14px;line-height:1.4;color:var(--muted);margin:2px 0 8px}
+.fn-yt .yt-find+.yt-msg{margin:8px 0 0}
+.yt-alt{font-size:13px;color:var(--muted);margin-top:12px;text-align:center}
+.fn-yt .yt-alt a,.yt-alt button{font-size:13px;color:var(--accent);font-weight:600;text-decoration:none;padding:6px 2px}
