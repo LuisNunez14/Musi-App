@@ -6,7 +6,7 @@ const VD = { on: false, big: false };
 function videoHTML(s){
   const v = s.vid;
   if (!v || v === 'loading') return '<div class="note vd-note">Buscando el video…</div>';
-  if (v === 'none') return '<div class="note vd-note">No encontré el video de esta canción.</div>';
+  if (v === 'none') return '<div class="note vd-note">' + (ytOut(s) ? 'No pude buscar el video: se acabaron las búsquedas de hoy.' : 'No encontré el video de esta canción.') + '</div>';
   const l = vidList(s);
   return `<div class="vd-box" id="vdBox">${l.length && s.pi < l.length ? `<button class="vd-play" id="vdPlay" aria-label="Ver el video" style="background-image:url('https://i.ytimg.com/vi/${l[s.pi]}/hqdefault.jpg')"><i>${I.play}</i></button>` : blockedHTML(s)}<button class="vd-x" id="vdX" aria-label="Salir de pantalla completa">✕</button></div>
     <div class="note vd-note" id="vdNote">${noteText(s)}</div><div class="row-actions vd-act"><button id="vdBig">Pantalla completa</button>${l.length > 1 || (s.more && l.length) ? '<button id="vdOther">Otra versión</button>' : ''}</div>`;
