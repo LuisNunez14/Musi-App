@@ -26,26 +26,28 @@ function getSandboxed(url){
     document.body.appendChild(f);
   });
 }
-async function findApple(q){
-  const url = 'https://itunes.apple.com/search?media=music&entity=song&limit=30&term=' + encodeURIComponent(q);
+const PAGE = 50;
+// n = cuántos resultados saltar, para "Ver más resultados"
+async function findApple(q, n = 0){
+  const url = 'https://itunes.apple.com/search?media=music&entity=song&limit=' + Math.min(200, n + PAGE) + '&term=' + encodeURIComponent(q);
   const j = await getJSON(url);
-  return (j.results || []).filter(x => x.trackName).map(x => {
+  return (j.results || []).slice(n).filter(x => x.trackName).map(x => {
     const art = webURL(x.artworkUrl100);
     return {id: 'a' + x.trackId, title: x.trackName, artist: x.artistName || '', album: x.collectionName || '', year: (x.releaseDate || '').slice(0, 4), genre: x.primaryGenreName || '',
       duration: (x.trackTimeMillis || 0) / 1000, thumb: art, cover: art.replace(/\/100x100bb\./, '/600x600bb.'), big: art.replace(/\/100x100bb\./, '/1200x1200bb.'), page: webURL(x.trackViewUrl), src: 'Apple Music'};
   });
 }
-async function findDeezer(q){
-  const j = await getSandboxed('https://api.deezer.com/search?limit=30&output=jsonp&callback=cb&q=' + encodeURIComponent(q));
+async function findDeezer(q, n = 0){
+  const j = await getSandboxed('https://api.deezer.com/search?limit=' + PAGE + '&index=' + n + '&output=jsonp&callback=cb&q=' + encodeURIComponent(q));
   if (j.error) throw new Error(j.error.message || 'error');
   return (Array.isArray(j.data) ? j.data : []).filter(x => x && x.title).map(x => {
     const al = x.album || {}, small = webURL(al.cover_medium);
     return {id: 'd' + x.id, title: String(x.title), artist: String((x.artist || {}).name || ''), album: String(al.title || ''), year: '', genre: '', duration: +x.duration || 0, thumb: small, cover: webURL(al.cover_xl) || small, page: webURL(x.link), src: 'Deezer'};
   });
 }
-async function findMB(q){
+async function findMB(q, n = 0){
   const words = q.replace(/[^\p{L}\p{N}\s]/gu, ' ').trim(); if (!words) return [];
-  const url = 'https://musicbrainz.org/ws/2/recording?fmt=json&limit=25&query=' + encodeURIComponent(words);
+  const url = 'https://musicbrainz.org/ws/2/recording?fmt=json&limit=' + PAGE + '&offset=' + n + '&query=' + encodeURIComponent(words);
   const j = await getJSON(url).catch(() => new Promise(r => setTimeout(r, 1300)).then(() => getJSON(url))); // a veces está ocupado: un segundo intento
   return (j.recordings || []).map(x => {
     const r = (x.releases || [])[0], art = r ? 'https://coverartarchive.org/release/' + encodeURIComponent(r.id) + '/front-' : '';
@@ -53,7 +55,7 @@ async function findMB(q){
       duration: (x.length || 0) / 1000, thumb: art && art + '250', cover: art && art + '500', big: art && art + '1200', page: ''};
   });
 }
-async function findLrc(q){ // último recurso: el catálogo de letras (sin foto)
+async function findLrc(q, n = 0){ if (n) return []; // último recurso: el catálogo de letras (sin foto)
   const seen = new Set();
   return (await lrclibSearch({title: q})).filter(x => { const k = normName(x.trackName + '|' + x.artistName); return x.trackName && !seen.has(k) && seen.add(k); })
     .map(x => ({id: 'l' + x.id, title: x.trackName, artist: x.artistName || '', album: x.albumName || '', year: '', genre: '', duration: x.duration || 0, thumb: '', cover: '', page: ''}));
@@ -72,13 +74,23 @@ async function findSongs(){
   const q = FN.q.trim(); if (!q) return;
   const seq = ++FN.seq; FN.song = null;
   if (!navigator.onLine) return drawOnline();
-  FN.items = []; FN.state = 'loading'; FN.done = q; drawOnline();
+  FN.items = []; FN.more = false; FN.state = 'loading'; FN.done = q; drawOnline();
   let list = null; FN.why = [];
   for (const [name, find] of SOURCES) {
-    try { const l = await find(q); if (seq !== FN.seq) return; list = l; if (l.length) break; }
+    try { const l = await find(q); if (seq !== FN.seq) return; list = l; if (l.length) { FN.find = find; FN.skip = PAGE; FN.more = l.length >= PAGE * .8 && find !== findLrc; break; } }
     catch (e) { console.warn(name, e); if (seq !== FN.seq) return; FN.why.push(name + ': ' + (e.name === 'AbortError' ? 'sin respuesta' : e.message)); }
   }
   FN.items = list || []; FN.state = list ? 'done' : 'error'; drawOnline();
+}
+// Trae los siguientes del mismo sitio. Se repiten algunos entre páginas, así que solo se añaden los nuevos
+async function moreSongs(){
+  const b = $('#fnMore'), seq = FN.seq; if (!b || b.disabled) return; b.disabled = true; b.textContent = 'Buscando…';
+  let l = null; try { l = await FN.find(FN.done, FN.skip); } catch (e) { console.warn('más', e); }
+  if (seq !== FN.seq) return;
+  if (!l) { toast('No se pudieron traer más. Inténtalo otra vez'); return drawOnline(); }
+  const had = new Set(FN.items.map(x => x.id)), add = l.filter(x => !had.has(x.id)); FN.items.push(...add); FN.skip += PAGE; FN.more = add.length > 0 && !(FN.find === findApple && FN.skip >= 200);
+  if (!add.length) toast('No hay más resultados');
+  drawOnline();
 }
 async function songLyrics(s){
   s.ly = 'loading'; drawOnline();
@@ -216,7 +228,7 @@ function drawOnline(){
   else if (FN.state === 'loading') h = '<div class="empty">Buscando…</div>';
   else if (FN.state === 'error') h = msg('No se pudo buscar', 'Revisa tu internet e inténtalo de nuevo.', `<br><button id="fnRetry">Reintentar</button><div class="note" style="margin-top:16px">${esc(FN.why.join(' · '))}</div>`);
   else if (FN.state === 'idle') h = msg('Busca una canción', 'Verás su foto, artista, letra, video y su enlace de YouTube.');
-  else h = (FN.items.length ? `<ul class="list">${FN.items.map(s => `<li class="track" data-song="${esc(s.id)}">${bgArt(s.thumb)}<div class="meta"><div class="txt"><div class="t">${esc(s.title)}</div><div class="a">${esc([s.artist, s.album].filter(Boolean).join(' · '))}</div></div><span class="dur">${s.duration ? fmt(s.duration) : ''}</span><span class="chev">${I.chev}</span></div></li>`).join('')}</ul>`
+  else h = (FN.items.length ? `<ul class="list">${FN.items.map(s => `<li class="track" data-song="${esc(s.id)}">${bgArt(s.thumb)}<div class="meta"><div class="txt"><div class="t">${esc(s.title)}</div><div class="a">${esc([s.artist, s.album].filter(Boolean).join(' · '))}</div></div><span class="dur">${s.duration ? fmt(s.duration) : ''}</span><span class="chev">${I.chev}</span></div></li>`).join('')}</ul>${FN.more ? '<div class="fn-more"><button id="fnMore">Ver más resultados</button></div>' : ''}`
     : msg('Sin resultados', 'Prueba con menos palabras, o búscala en YouTube.', `<br><a class="ytgo" href="${esc(ytLink({title: FN.done}))}" target="_blank" rel="noopener">Buscar en YouTube</a>`));
   el.innerHTML = h + linksHTML();
 }
@@ -245,6 +257,7 @@ document.addEventListener('click', async e => {
   if (S.tab !== 'online') return;
   if (t.closest('#fnBack')) { FN.song = null; drawOnline(); $('#view').scrollTop = FN.scroll || 0; return; }
   if (t.closest('#fnRetry')) return findSongs();
+  if (t.closest('#fnMore')) return moreSongs();
   if (t.closest('#fnLy')) return songLyrics(FN.song);
   if (t.closest('#fnImg')) return saveSongImage(FN.song);
   if (t.closest('#lkAdd')) return linkSheet();
@@ -252,7 +265,8 @@ document.addEventListener('click', async e => {
   const cp = t.closest('[data-copy]'); if (cp) return toast(await copyText(cp.dataset.copy) ? cp.dataset.ok : 'No se pudo copiar');
   const r = t.closest('[data-song]'); if (r) {
     const s = FN.items.find(x => x.id === r.dataset.song); if (!s) return;
-    FN.scroll = $('#view').scrollTop; FN.song = s; if (!s.vid || s.vid === 'none') songVideo(s); drawOnline(); $('#view').scrollTop = 0;
+    FN.scroll = $('#view').scrollTop; FN.song = s; if (!s.vid || s.vid === 'none' || s.redo) songVideo(s); // redo: estaba bloqueado, quizá por el Wi-Fi de ese momento
+    drawOnline(); $('#view').scrollTop = 0;
     if (s.cover) songImage(s);
     if (!s.ly || s.ly === 'error') songLyrics(s);
   }

@@ -49,7 +49,11 @@ async function vidMusicBrainz(s){
 /* ---------- YouTube con la clave del usuario ---------- */
 const ytKey = () => (localStorage.getItem('ytKey') || '').trim(); // solo en este equipo: no va en la copia de seguridad ni en el código
 const unHTML = x => { const t = document.createElement('textarea'); t.innerHTML = String(x || ''); return t.value; };
+// Cuántas de las 100 búsquedas van hoy en este equipo. El día de Google cambia a la medianoche de California
+const ytDay = () => new Date().toLocaleDateString('en-CA', {timeZone: 'America/Los_Angeles'});
+function ytUsed(){ const [d, n] = (localStorage.getItem('ytUsed') || '').split('|'); return d === ytDay() ? +n || 0 : 0; }
 async function ytAPI(path, q, key){
+  if (path === 'search') localStorage.setItem('ytUsed', ytDay() + '|' + (ytUsed() + 1));
   const c = new AbortController(), to = setTimeout(() => c.abort(), 9000);
   try {
     const r = await fetch('https://www.googleapis.com/youtube/v3/' + path + '?' + new URLSearchParams({...q, key}), {signal: c.signal, credentials: 'omit', referrerPolicy: 'strict-origin-when-cross-origin'});
@@ -94,15 +98,25 @@ function picked(s){ try { const id = JSON.parse(localStorage.getItem('ytPicks') 
 const watchURL = id => 'https://www.youtube.com/watch?v=' + id;
 // YouTube da una miniatura gris de 120 px cuando el video ya no existe
 const videoAlive = id => new Promise(r => { const i = new Image(), to = setTimeout(() => r(true), 4000); i.onload = () => { clearTimeout(to); r(i.naturalWidth !== 120); }; i.onerror = () => { clearTimeout(to); r(true); }; i.src = 'https://i.ytimg.com/vi/' + id + '/mqdefault.jpg'; });
+// Busca en YouTube otras versiones de una canción que salió de un catálogo
+async function otherVersions(s){
+  const had = s.plays || []; s.more = false;
+  try { s.plays = null; await vidYouTube(s); } catch (e) { console.warn('versiones', e); }
+  s.plays = [...new Set([...had, ...(s.plays || [])])].filter(x => x !== s.vid || !s.blocked);
+}
 async function songVideo(s){
-  s.plays = null; s.pi = 0;
+  s.plays = null; s.pi = 0; s.more = s.blocked = s.redo = false;
   const mine = picked(s); if (mine) { s.vid = mine; return; }
   s.vid = 'loading';
-  let id = '', bad = [];
-  for (const [name, f] of [...(ytKey() ? [['YouTube', vidYouTube]] : []), ['TheAudioDB', vidAudioDB], ['Wikidata', vidWikidata], ['MusicBrainz', vidMusicBrainz]]) {
+  // Primero los catálogos gratis, para gastar una búsqueda de YouTube solo si no lo tienen. MusicBrainz va al final porque es lento
+  let id = '', bad = [], by = '';
+  const known = ytKey() && ytCache()[nn(songName(s))];
+  const free = [['TheAudioDB', vidAudioDB], ['Wikidata', vidWikidata]], yt = ytKey() ? [['YouTube', vidYouTube]] : [];
+  for (const [name, f] of [...(known ? [...yt, ...free] : [...free, ...yt]), ['MusicBrainz', vidMusicBrainz]]) {
     try { id = await f(s); if (id && !await videoAlive(id)) id = ''; } catch (e) { id = ''; bad.push(name === 'YouTube' ? 'YouTube (' + e.message + ')' : name); console.warn('video', name, e); }
-    if (id) break;
+    if (id) { by = name; break; }
   }
+  if (id && by !== 'YouTube' && ytKey()) { s.more = true; s.plays = await playable([id]); if (!s.plays.length) { s.blocked = true; await otherVersions(s); } } // ese no se puede ver aquí: ahora sí se busca otro
   s.vid = id || 'none'; s.vidBad = bad; if (FN.song === s) drawOnline();
 }
 
@@ -120,7 +134,7 @@ document.addEventListener('click', e => { if (S.tab === 'online' && FN.song && e
 function ytKeyHTML(){
   const on = !!ytKey();
   return `<div class="group"><h3>YouTube</h3><div class="card"><button class="item" id="ytKeyBtn" style="width:100%"><span class="lbl" style="text-align:left">Clave de Google</span><span style="color:var(--muted)">${on ? 'Puesta' : 'Sin clave'}</span><span class="chev">${I.chev}</span></button></div>
-    <p class="note">Sirve para que Buscar encuentre el enlace oficial de cada canción. Es gratis, hasta 100 búsquedas al día, y se queda solo en este equipo.</p></div>`;
+    <p class="note">Sirve para que Buscar encuentre el enlace oficial de cada canción. Es gratis, hasta 100 búsquedas al día, y se queda solo en este equipo.${on ? ` Hoy van <b>${Math.min(100, ytUsed())} de 100</b>. Solo se gasta una cuando los catálogos gratis no tienen la canción.` : ''}</p></div>`;
 }
 function ytKeySheet(){
   const had = ytKey();

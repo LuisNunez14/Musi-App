@@ -384,3 +384,7 @@ html.full .mini,html.full .selbar{bottom:auto;top:calc(var(--H) - var(--tab-h) -
 /* v47: video que YouTube no deja ver fuera de su página */
 .vd-no{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;text-align:center;font-size:14px;color:#ddd}
 .vd-note:empty{display:none}
+
+/* v48: más resultados */
+.fn-more{padding:14px 16px 4px;text-align:center}
+.fn-more button{background:var(--bg2);color:var(--accent);font-weight:600;font-size:15px;padding:12px 22px;border-radius:12px;width:100%}
