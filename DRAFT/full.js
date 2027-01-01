@@ -17,16 +17,31 @@ function audioIds(items, s){
     return VID_ID.test((x.id || {}).videoId || '') && n && by && !other && hasTitle(title, t) ? {id: x.id.videoId, n: n * 100 - i} : null;
   }).filter(Boolean).sort((a, b) => b.n - a.n).map(x => x.id);
 }
+async function sameLength(ids, s){
+  ids = ids.slice(0, 6); const near = id => { const d = DUR.get(id); return !s.duration || !d || Math.abs(d - s.duration) < 40; };
+  return ids.length ? (await playable(ids)).filter(near) : [];
+}
+async function audioChannel(s){
+  const one = async ch => {
+    const seen = new Set();
+    for (;;) {
+      const ids = audioIds(((CHAN.get(ch) || {}).items || []).map(x => ({id: {videoId: x[0]}, snippet: {title: x[1], channelTitle: mainArtist(s)}})), s).filter(x => !seen.has(x)).slice(0, 6);
+      if (ids.length) { ids.forEach(x => seen.add(x)); const ok = await sameLength(ids, s); if (ok.length) return ok; }
+      if (!await chanPage(ch)) return [];
+    }
+  };
+  return [...new Set((await Promise.all((await channelIds(s)).map(x => one(x).catch(() => [])))).flat())].slice(0, 6);
+}
 async function findAudio(s){
   const k = nn(songName(s)), c = audCache()[k]; if (c) return c[0];
   const rows = (s.found || []).map(([id, title, channelTitle]) => ({id: {videoId: id}, snippet: {title, channelTitle}})); // lo que ya salió al buscar el video no gasta otra búsqueda
   let ids = audioIds(rows.filter(x => /topic$/i.test(x.snippet.channelTitle)), s);
-  if (!ids.length) {
+  if (!ids.length) { // en el canal del artista no gasta de las 100 búsquedas
+    const l = await audioChannel(s).catch(e => { console.warn('audio del canal', e); return []; }); if (l.length) { keepAud(s, l); return l; }
     const j = await ytAPI('search', {part: 'snippet', type: 'video', maxResults: 25, q: (mainArtist(s) + ' ' + baseTitle(s) + ' topic audio').replace(/[|"]|(^|\s)-+/g, ' ')}, ytKey());
     ids = audioIds(j.items || [], s);
   }
-  ids = ids.slice(0, 6); const near = id => { const d = DUR.get(id); return !s.duration || !d || Math.abs(d - s.duration) < 40; };
-  if (ids.length) ids = (await playable(ids)).filter(near);
+  ids = await sameLength(ids, s);
   keepAud(s, ids); return ids;
 }
 function fullHTML(s){

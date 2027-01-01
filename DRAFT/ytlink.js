@@ -144,6 +144,13 @@ async function channelIds(s){ // varios a la vez; si algo falla, no se recuerda 
   const l = [...new Set(r.flatMap(x => x.value || []))].filter(x => /^UC[\w-]{22}$/.test(x)).slice(0, 5); if (r.every(x => x.status === 'fulfilled')) CHOF.set(k, l);
   return l;
 }
+// Lee 50 videos más de un canal. Da false si no hay más
+async function chanPage(ch){
+  if (!CHAN.has(ch)) CHAN.set(ch, {items: [], page: '', n: 0}); const c = CHAN.get(ch); if (c.n >= 8 || (c.n && !c.page)) return false;
+  const was = c.n, j = await ytAPI('playlistItems', {part: 'snippet', maxResults: 50, playlistId: 'UU' + ch.slice(2), ...(c.page ? {pageToken: c.page} : {})}, ytKey());
+  if (c.n === was) { c.items.push(...(j.items || []).map(x => [((x.snippet || {}).resourceId || {}).videoId, (x.snippet || {}).title])); c.page = j.nextPageToken || ''; c.n++; } // otra lectura a la vez pudo traer la misma página
+  return true;
+}
 // Da {id, plays} o null. Lee de 50 en 50, del más nuevo al más viejo, y para cuando aparece la canción
 async function vidChannel(s){
   const k = nn(songName(s)), old = ytCache()[k]; if (old && old[5] && old[0]) return {id: old[0], plays: old[2]};
@@ -153,9 +160,7 @@ async function vidChannel(s){
     for (;;) {
       const all = rankVideos(c.items.map(x => ({id: {videoId: x[0]}, snippet: {title: x[1], channelTitle: mainArtist(s)}})), s).filter(x => x.same && x.n > -40 && !seen.has(x.id)).slice(0, 6);
       if (all.length) { all.forEach(x => seen.add(x.id)); const ok = await playable(all.map(x => x.id)), l = all.filter(x => long(x.id)); if (l.length) return {id: l[0].id, n: l[0].n, plays: ok.filter(long)}; }
-      if (c.n >= 8 || (c.n && !c.page)) return null;
-      const j = await ytAPI('playlistItems', {part: 'snippet', maxResults: 50, playlistId: 'UU' + ch.slice(2), ...(c.page ? {pageToken: c.page} : {})}, ytKey());
-      c.items.push(...(j.items || []).map(x => [((x.snippet || {}).resourceId || {}).videoId, (x.snippet || {}).title])); c.page = j.nextPageToken || ''; c.n++;
+      if (!await chanPage(ch)) return null;
     }
   };
   const l = (await Promise.all((await channelIds(s)).map(x => one(x).catch(e => { console.warn('canal', e); return null; })))).filter(Boolean).sort((a, b) => (b.plays.length > 0) - (a.plays.length > 0) || b.n - a.n)[0];
