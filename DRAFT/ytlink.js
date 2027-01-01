@@ -91,8 +91,8 @@ function nearVideos(items, s){
   return items.map((x, i) => {
     const sn = x.snippet || {}, title = nn(unHTML(sn.title)), ch = nn(unHTML(sn.channelTitle)), all = (title + ' ' + ch).replace(/ /g, ''), W = new Set(title.split(' '));
     const hit = T.filter(w => W.has(w)).length / (T.length || 1), by = (a && all.includes(a)) || A.some(w => (' ' + title + ' ' + ch + ' ').includes(' ' + w + ' '));
-    if (!VID_ID.test((x.id || {}).videoId || '') || !by || hit < .6 || (title.match(OTHER) || []).some(w => !asked.includes(w) && !SOFT.test(w))) return null;
-    return {id: x.id.videoId, n: hit * 60 - i * 2, same: true};
+    if (!VID_ID.test((x.id || {}).videoId || '') || hit < .6 || (!by && (hit < 1 || T.length < 3)) || (title.match(OTHER) || []).some(w => !asked.includes(w) && !SOFT.test(w))) return null;
+    return {id: x.id.videoId, n: hit * 60 + (by ? 30 : 0) - i * 2, same: true};
   }).filter(Boolean).sort((x, y) => y.n - x.n);
 }
 function chooseVideo(items, s){
@@ -107,14 +107,16 @@ async function playable(ids){
   } catch (e) { console.warn('video', e); return ids; }
 }
 function ytCache(){ try { const c = JSON.parse(localStorage.getItem('ytCache') || '{}'), old = Date.now() - 25 * 864e5; return Object.fromEntries(Object.entries(c).filter(([, v]) => Array.isArray(v) && v[1] > old)); } catch { return {}; } }
+// Busca y guarda también los primeros resultados (s.found), para que el usuario pueda escoger otro si Musi se equivoca
 async function vidYouTube(s){
-  const k = nn(songName(s)), c = ytCache(); if (c[k] && Array.isArray(c[k][2])) { s.plays = c[k][2].filter(x => VID_ID.test(x)); s.near = !!c[k][3]; return c[k][0]; }
-  const j = await ytAPI('search', {part: 'snippet', type: 'video', maxResults: 15, q: songName({artist: s.artist, title: s.title})}, ytKey());
-  const {v, all, near} = chooseVideo(j.items || [], s); if (!v) return '';
-  s.near = !!near;
-  s.plays = await playable([...new Set([v, ...all.filter(x => x.same)].map(x => x.id))].slice(0, 6));
-  c[k] = [v.id, Date.now(), s.plays, near ? 1 : 0]; localStorage.setItem('ytCache', JSON.stringify(Object.fromEntries(Object.entries(c).slice(-300)))); // para no gastar otra búsqueda
-  return v.id;
+  const k = nn(songName(s)), c = ytCache();
+  if (c[k] && Array.isArray(c[k][4])) { s.plays = c[k][2].filter(x => VID_ID.test(x)); s.near = !!c[k][3]; s.found = c[k][4]; if (!c[k][0]) s.plays = null; return c[k][0]; }
+  const j = await ytAPI('search', {part: 'snippet', type: 'video', maxResults: 25, q: songName({artist: s.artist, title: s.title}).replace(/[|"]|(^|\s)-+/g, ' ')}, ytKey()); // para YouTube, "-palabra" es quitarla
+  const items = (j.items || []).filter(x => VID_ID.test((x.id || {}).videoId || '')), {v, all, near} = chooseVideo(items, s);
+  s.found = items.slice(0, 10).map(x => [x.id.videoId, unHTML((x.snippet || {}).title), unHTML((x.snippet || {}).channelTitle)]);
+  if (v) { s.near = !!near; s.plays = await playable([...new Set([v, ...all.filter(x => x.same)].map(x => x.id))].slice(0, 6)); }
+  c[k] = [v ? v.id : '', Date.now(), v ? s.plays : [], near ? 1 : 0, s.found]; localStorage.setItem('ytCache', JSON.stringify(Object.fromEntries(Object.entries(c).slice(-300)))); // para no gastar otra búsqueda
+  return v ? v.id : '';
 }
 
 // Cuando se acaban las búsquedas del día: mirar los últimos videos del canal del artista. Casi no gasta, pero solo sirve si el canal se llama como el artista
@@ -151,14 +153,15 @@ async function otherVersions(s){
   s.plays = [...new Set([...had, ...(s.plays || [])])].filter(x => x !== s.vid || !s.blocked);
 }
 async function songVideo(s){
-  s.plays = null; s.pi = 0; s.more = s.blocked = s.redo = s.near = false;
-  const mine = picked(s); if (mine) { s.vid = mine; return; }
+  s.plays = null; s.pi = 0; s.more = s.blocked = s.redo = s.near = false; s.found = null;
+  const mine = picked(s), old = ytCache()[nn(songName(s))]; if (mine) { s.vid = mine; s.found = old && old[4] || null; return; }
   s.vid = 'loading';
   // Primero los catálogos gratis, para gastar una búsqueda de YouTube solo si no lo tienen. MusicBrainz va al final porque es lento
   let id = '', bad = [], by = '';
-  const known = ytKey() && ytCache()[nn(songName(s))];
-  const free = [['TheAudioDB', vidAudioDB], ['Wikidata', vidWikidata]], yt = ytKey() ? [['YouTube', s => vidYouTube(s).catch(async e => { const id = /se acabaron/.test(e.message) && await vidChannel(s).catch(() => ''); if (id) return id; throw e; })]] : [];
-  for (const [name, f] of [...(known ? [...yt, ...free] : [...free, ...yt]), ['MusicBrainz', vidMusicBrainz]]) {
+  // Con clave, los dos a la vez y como mucho 3 segundos y medio: si están lentos, YouTube contesta antes
+  const both = s => { const a = vidAudioDB(s).catch(() => ''), w = vidWikidata(s).catch(() => ''); return Promise.race([a.then(x => x || w), new Promise(r => setTimeout(() => r(''), 3500))]); };
+  const free = ytKey() ? [['Catálogos', both]] : [['TheAudioDB', vidAudioDB], ['Wikidata', vidWikidata]], yt = ytKey() ? [['YouTube', s => vidYouTube(s).catch(async e => { const id = /se acabaron/.test(e.message) && await vidChannel(s).catch(() => ''); if (id) return id; throw e; })]] : [];
+  for (const [name, f] of [...(old ? [...yt, ...free] : [...free, ...yt]), ['MusicBrainz', vidMusicBrainz]]) {
     try { id = await f(s); if (id && !await videoAlive(id)) id = ''; } catch (e) { id = ''; bad.push(name === 'YouTube' ? 'YouTube (' + e.message + ')' : name); console.warn('video', name, e); }
     if (id) { by = name; break; }
   }
@@ -172,9 +175,34 @@ function ytHTML(s){
   const info = ok ? `${s.near ? '<div class="yt-msg">No vi uno que diga ser el oficial. Este es el más parecido: compruébalo con el video.</div>' : ''}<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace('https://www.', ''))}</a>`
     : s.vid === 'none' ? `<div class="yt-msg">No encontré el enlace oficial de esta canción.${ytKey() ? '' : ' <b>En este equipo no está tu clave de Google</b>, así que solo busqué en catálogos gratis, que tienen pocas canciones. <button id="ytKeyGo">Poner la clave</button>'}${s.vidBad && s.vidBad.length ? ` No respondió: ${esc(s.vidBad.join(', '))}. <button id="ytRetry">Reintentar</button>` : ''}</div><a href="${esc(ytLink(s))}" target="_blank" rel="noopener">Buscar «${esc(s.title)}» en YouTube</a>`
     : '<div class="yt-msg">Buscando el enlace oficial…</div>';
-  return `<div class="k">Enlace de YouTube</div>${info}<div class="row-actions" style="padding:10px 0 0">${ok ? `<button data-copy="${esc(u)}" data-ok="Enlace copiado">Copiar enlace</button>` : '<button disabled style="opacity:.45">Copiar enlace</button>'}<button data-copy="${esc(songName(s))}" data-ok="Nombre copiado">Copiar nombre</button></div>`;
+  return `<div class="k">Enlace de YouTube</div>${info}<div class="row-actions" style="padding:10px 0 0">${ok ? `<button data-copy="${esc(u)}" data-ok="Enlace copiado">Copiar enlace</button>` : '<button disabled style="opacity:.45">Copiar enlace</button>'}<button data-copy="${esc(songName(s))}" data-ok="Nombre copiado">Copiar nombre</button></div>${foundHTML(s)}`;
 }
-document.addEventListener('click', e => { if (S.tab === 'online' && FN.song && e.target.closest('#ytRetry')) { songVideo(FN.song); drawOnline(); } });
+/* Escoger a mano entre lo que salió en YouTube. Se recuerda para esa canción. */
+function foundHTML(s){
+  if (!ytKey() || !s.vid || s.vid === 'loading') return '';
+  const l = s.found || [], open = s.fOpen || (s.vid === 'none' && l.length);
+  if (!open) return s.vid === 'none' && s.found ? '' : `<button class="yt-pick" id="ytPick">${s.fOpen === false ? 'Buscando…' : '¿No es este? Escoger otro video'}</button>`;
+  return `<div class="yt-msg" style="margin:12px 0 4px">${l.length ? 'Esto salió en YouTube. Toca el correcto:' : 'YouTube no dio otros videos.'}</div>${l.map(([id, t, c]) => `<button class="yt-opt${id === s.vid ? ' on' : ''}" data-pick="${esc(id)}"><i style="background-image:url('https://i.ytimg.com/vi/${esc(id)}/mqdefault.jpg')"></i><span><b>${esc(t)}</b>${esc(c)}</span></button>`).join('')}`;
+}
+async function openFound(s){
+  if (!s.found) { // salió de un catálogo: hace falta buscar en YouTube
+    const {vid, plays, near, more} = s; s.fOpen = false; drawOnline();
+    try { await vidYouTube(s); } catch (e) { toast('YouTube: ' + e.message); }
+    Object.assign(s, {vid, plays, near, more}); s.fOpen = undefined; if (!s.found) return FN.song === s && drawOnline();
+  }
+  s.fOpen = true; if (FN.song === s) drawOnline();
+}
+function pickVideo(s, id){
+  if (!VID_ID.test(id)) return; let p = {}; try { p = JSON.parse(localStorage.getItem('ytPicks') || '{}') || {}; } catch {}
+  const k = nn(songName(s)); delete p[k]; p[k] = id; localStorage.setItem('ytPicks', JSON.stringify(Object.fromEntries(Object.entries(p).slice(-500))));
+  Object.assign(s, {vid: id, plays: null, pi: 0, near: false, more: false, blocked: false, fOpen: undefined}); drawOnline(); toast('Listo, Musi recordará este video');
+}
+document.addEventListener('click', e => {
+  if (S.tab !== 'online' || !FN.song) return; const t = e.target, b = t.closest('[data-pick]');
+  if (t.closest('#ytRetry')) { songVideo(FN.song); drawOnline(); }
+  else if (t.closest('#ytPick')) { if (FN.song.fOpen !== false) openFound(FN.song); }
+  else if (b) pickVideo(FN.song, b.dataset.pick);
+});
 
 /* ---------- Ajustes ---------- */
 function ytKeyHTML(){
