@@ -681,7 +681,7 @@ function folderMenu(f){
 }
 
 /* ---------- Actualizar la app (botón en Ajustes) ---------- */
-const APP_VERSION = 50; // igual que VERSION en sw.js
+const APP_VERSION = 51; // igual que VERSION en sw.js
 async function updateApp(){
   const btn = $('#appUpd'); if (!btn || btn.disabled) return;
   if (!navigator.onLine) return toast('Necesitas internet para actualizar');
@@ -1067,7 +1067,7 @@ document.querySelector('.tabbar').addEventListener('click', e => {
   const b = e.target.closest('[data-tab]'); if (!b) return;
   const wasOpen = $('#player').classList.contains('open');
   if (b.dataset.tab === 'music' && currentId) return wasOpen ? closePlayer() : openPlayer();
-  if (b.dataset.tab === 'online' && S.tab === 'online' && !wasOpen) FN.song = null; // tocar Buscar otra vez vuelve a los resultados
+  if (b.dataset.tab === 'online' && S.tab === 'online' && !wasOpen) { FN.song = FN.artist = null; FN.from = []; } // tocar Buscar otra vez vuelve a los resultados
   if (wasOpen) closePlayer();
   else if (S.tab === b.dataset.tab) { S.openPl = null; S.openFolder = null; }
   S.selectMode = false; S.selected.clear(); S.query = '';
