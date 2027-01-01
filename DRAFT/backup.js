@@ -1,7 +1,7 @@
 /* ---------- Copia de seguridad ----------
    Un solo archivo .musi con todo: canciones, portadas, letras, playlists, carpetas y ajustes.
    Se arma con los archivos que ya están guardados (no se cargan en memoria). */
-const BAK_KEYS = ['accent','appName','iconData','displayMode','lockMode','sleepMode','sort','repeat','shuffle','myLinks','ytPicks','artStyle','ytPicks','repSched'];
+const BAK_KEYS = ['accent','appName','iconData','displayMode','lockMode','sleepMode','sort','repeat','shuffle','myLinks','likes','ytPicks','artStyle','repSched'];
 const BAK_MAGIC = 'MUSIBAK1';
 
 async function buildBackup(onStep){
@@ -103,6 +103,8 @@ async function restoreBackup(file){
       else { await DB.put('playlists', p); S.playlists.push(p); }
     }
     S.playlists.sort((a, b) => a.created - b.created);
+    // Me gustan: se unen con las de este teléfono
+    try { const mine = likes(), old = JSON.parse((meta.settings || {}).likes || '[]').filter(x => x && x.title && !isLiked(x, mine)).map(x => ({...x, trackId: idMap[x.trackId] || x.trackId})); if (old.length) saveLikes([...mine, ...old]); } catch (e) { console.warn('me gustan', e); }
     for (const [k, v] of Object.entries(meta.settings || {})) if (localStorage.getItem(k) == null) localStorage.setItem(k, v);
     // Historial y reportes: se unen con los de este teléfono
     const hiIds = new Set([...HI.plays, ...HI.reps].map(x => x.id));

@@ -258,10 +258,19 @@ function lyrHTML(s){
 function songHTML(s){
   return `<button class="back" id="fnBack">${I.back}${(FN.from || []).length ? 'Volver' : 'Resultados'}</button>
     <div class="pl-head fn-head">${bgArt(s.cover)}<h2>${esc(s.title)}</h2><div class="fn-artist">${esc(s.artist)}</div><div class="c">${esc([s.album, s.year, s.genre, s.duration ? fmt(s.duration) : ''].filter(Boolean).join(' · '))}</div>
-      <div id="fnPvBox"></div>${s.cover ? `<button class="fn-img" id="fnImg">${I.image}Guardar imagen en Fotos</button>` : ''}
+      ${likeBtn(s, true)}<div id="fnPvBox"></div>${s.cover ? `<button class="fn-img" id="fnImg">${I.image}Guardar imagen en Fotos</button>` : ''}
       ${s.page ? `<a class="fn-apple" href="${esc(s.page)}" target="_blank" rel="noopener">Ver en ${esc(s.src)}</a>` : ''}</div>
     <div class="fn-yt"><div class="k">Video</div><div id="fnVid"></div><div id="fnYt"></div></div>
     <button class="fn-lyb" id="fnLyBtn" aria-controls="fnLyr"><span>Letra</span>${I.chev}</button><div style="padding:0 16px" id="fnLyr"></div><div id="fnTags"></div><div id="fnRec"></div><div id="fnLinks"></div>`;
+}
+// La canción de la lista que se está viendo
+function findSong(id){ const c = FN.song, rc = c && c.recs; return [...(c ? [c] : []), ...(rc ? [...rc.own || [], ...rc.like || []] : c ? [] : FN.artist ? FN.artist.songs : FN.items)].find(x => String(x.id) === id); }
+function showSong(s){
+  FN.artist = null; FN.song = s; if (!s.vid || s.vid === 'none' || s.redo) songVideo(s); // redo: estaba bloqueado, quizá por el Wi-Fi de ese momento
+  drawOnline(); $('#view').scrollTop = 0;
+  if (s.cover) songImage(s);
+  findPreview(s); songRecs(s); songGenre(s);
+  if (!s.ly || s.ly === 'error') songLyrics(s);
 }
 // Guarda dónde estaba, para que el botón de arriba vuelva ahí
 function goFrom(){
@@ -276,9 +285,10 @@ async function copyText(txt){
 document.addEventListener('click', async e => {
   const t = e.target;
   if (t.closest('#findOnline')) return openOnline(S.query.trim());
-  if (S.tab !== 'online') return;
+  if (S.tab !== 'online' || t.closest('[data-like]')) return;
   if (t.closest('#fnBack')) { // vuelve a la canción o al artista de antes
-    const b = (FN.from || []).pop(); FN.song = b && b.s || null; FN.artist = b && b.a || null; drawOnline(); $('#view').scrollTop = b ? b.y : FN.scroll || 0; return;
+    const b = (FN.from || []).pop(); if (b && b.likes) { FN.song = FN.artist = null; S.tab = 'likes'; render(); $('#view').scrollTop = b.y; return; }
+    FN.song = b && b.s || null; FN.artist = b && b.a || null; drawOnline(); $('#view').scrollTop = b ? b.y : FN.scroll || 0; return;
   }
   if (t.closest('#fnLyBtn')) { const s = FN.song; s.lyOpen = !s.lyOpen; drawOnline(); return; }
   if (t.closest('#fnRetry')) return findSongs();
@@ -289,12 +299,7 @@ document.addEventListener('click', async e => {
   const ed = t.closest('[data-lkedit]'); if (ed) return linkSheet(ed.dataset.lkedit);
   const cp = t.closest('[data-copy]'); if (cp) return toast(await copyText(cp.dataset.copy) ? cp.dataset.ok : 'No se pudo copiar');
   const r = t.closest('[data-song]'); if (r) {
-    const from = FN.song, rc = from && from.recs, s = (rc ? [...rc.own || [], ...rc.like || []] : FN.artist ? FN.artist.songs : FN.items).find(x => x.id === r.dataset.song); if (!s) return;
-    goFrom(); FN.artist = null; FN.song = s; if (!s.vid || s.vid === 'none' || s.redo) songVideo(s); // redo: estaba bloqueado, quizá por el Wi-Fi de ese momento
-    drawOnline(); $('#view').scrollTop = 0;
-    if (s.cover) songImage(s);
-    findPreview(s); songRecs(s); songGenre(s);
-    if (!s.ly || s.ly === 'error') songLyrics(s);
+    const s = findSong(r.dataset.song); if (!s) return; goFrom(); showSong(s);
   }
 });
 addEventListener('offline', drawOnline);

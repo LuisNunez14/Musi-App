@@ -24,7 +24,7 @@ async function songRecs(s){
   } catch (e) { console.warn('recomendadas', e); s.recs = null; s.recBad = true; }
   drawRecs(s);
 }
-const songLi = s => `<li class="track" data-song="${esc(s.id)}">${bgArt(s.thumb)}<div class="meta"><div class="txt"><div class="t">${esc(s.title)}</div><div class="a">${esc([s.artist, s.album].filter(Boolean).join(' · '))}</div></div><span class="dur">${s.duration ? fmt(s.duration) : ''}</span><span class="chev">${I.chev}</span></div></li>`;
+const songLi = s => `<li class="track" data-song="${esc(s.id)}">${bgArt(s.thumb)}<div class="meta"><div class="txt"><div class="t">${esc(s.title)}</div><div class="a">${esc([s.artist, s.album].filter(Boolean).join(' · '))}</div></div><span class="dur">${s.duration ? fmt(s.duration) : ''}</span>${likeBtn(s)}</div></li>`;
 function recsHTML(s){
   const r = s.recs, part = (h, l, btn = '') => l.length ? `<div class="sec-h"><span>${h}</span>${btn}</div><ul class="list">${l.map(songLi).join('')}</ul>` : '';
   if (r === 'loading') return '<div class="sec-h"><span>Recomendadas</span></div><div class="note" style="margin:4px 16px">Buscando canciones parecidas…</div>';
