@@ -1,7 +1,7 @@
 /* ---------- Copia de seguridad ----------
    Un solo archivo .musi con todo: canciones, portadas, letras, playlists, carpetas y ajustes.
    Se arma con los archivos que ya están guardados (no se cargan en memoria). */
-const BAK_KEYS = ['accent','appName','iconData','displayMode','lockMode','sleepMode','sort','repeat','shuffle','myLinks','artStyle','ytPicks','repSched'];
+const BAK_KEYS = ['accent','appName','iconData','displayMode','lockMode','sleepMode','sort','repeat','shuffle','myLinks','ytPicks','artStyle','ytPicks','repSched'];
 const BAK_MAGIC = 'MUSIBAK1';
 
 async function buildBackup(onStep){
