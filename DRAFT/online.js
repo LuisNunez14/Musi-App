@@ -39,7 +39,7 @@ async function findApple(q, n = 0){
 }
 const dzSong = x => {
   const al = x.album || {}, ar = x.artist || {}, small = webURL(al.cover_medium);
-  return {id: 'd' + x.id, title: String(x.title), artist: String(ar.name || ''), artistId: ar.id, album: String(al.title || ''), year: '', genre: '', duration: +x.duration || 0, thumb: small, cover: webURL(al.cover_xl) || small, page: webURL(x.link), preview: webURL(x.preview), src: 'Deezer'};
+  return {id: 'd' + x.id, title: String(x.title), artist: String(ar.name || ''), artistId: ar.id, album: String(al.title || ''), albumId: al.id, year: '', genre: '', duration: +x.duration || 0, thumb: small, cover: webURL(al.cover_xl) || small, page: webURL(x.link), preview: webURL(x.preview), src: 'Deezer'};
 };
 async function findDeezer(q, n = 0){
   const j = await getSandboxed('https://api.deezer.com/search?limit=' + PAGE + '&index=' + n + '&output=jsonp&callback=cb&q=' + encodeURIComponent(q));
@@ -81,7 +81,22 @@ async function findSongs(){
     try { const l = await find(q); if (seq !== FN.seq) return; list = l; if (l.length) { FN.find = find; FN.skip = PAGE; FN.more = l.length >= PAGE * .8 && find !== findLrc; break; } }
     catch (e) { console.warn(name, e); if (seq !== FN.seq) return; FN.why.push(name + ': ' + (e.name === 'AbortError' ? 'sin respuesta' : e.message)); }
   }
-  FN.items = list || []; FN.state = list ? 'done' : 'error'; drawOnline();
+  FN.items = uniqSongs(list || []); FN.state = list ? 'done' : 'error'; drawOnline();
+  if (list && list.length && list.length < 8) fewSongs(q, seq);
+}
+// La misma canción sale en varios discos y recopilaciones: queda la primera
+function uniqSongs(l, had = []){
+  const seen = had.slice(), same = (a, b) => nn(a.title) === nn(b.title) && nn(a.artist) === nn(b.artist) && (!a.duration || !b.duration || Math.abs(a.duration - b.duration) < 4);
+  return l.filter(x => !seen.some(y => same(x, y)) && seen.push(x));
+}
+// Con pocos resultados, se añaden los de las otras fuentes al final
+async function fewSongs(q, seq){
+  const words = nn(q).split(' ').filter(w => w.length > 2);
+  for (const [name, find] of SOURCES) {
+    if (find === FN.find || find === findLrc || FN.items.length >= 8) continue;
+    try { const l = await find(q); if (seq !== FN.seq) return; FN.items.push(...uniqSongs(l.filter(x => { const t = nn(x.title + ' ' + x.artist); return words.every(w => t.includes(w)); }), FN.items)); if (!FN.song && !FN.artist) drawOnline(); }
+    catch (e) { console.warn(name, e); }
+  }
 }
 // Trae los siguientes del mismo sitio. Se repiten algunos entre páginas, así que solo se añaden los nuevos
 async function moreSongs(){
@@ -89,8 +104,8 @@ async function moreSongs(){
   let l = null; try { l = await FN.find(FN.done, FN.skip); } catch (e) { console.warn('más', e); }
   if (seq !== FN.seq) return;
   if (!l) { toast('No se pudieron traer más. Inténtalo otra vez'); return drawOnline(); }
-  const had = new Set(FN.items.map(x => x.id)), add = l.filter(x => !had.has(x.id)); FN.items.push(...add); FN.skip += PAGE; FN.more = add.length > 0 && !(FN.find === findApple && FN.skip >= 200);
-  if (!add.length) toast('No hay más resultados');
+  const had = new Set(FN.items.map(x => x.id)), add = uniqSongs(l.filter(x => !had.has(x.id)), FN.items); FN.items.push(...add); FN.skip += PAGE; FN.more = (add.length > 0 || l.length >= PAGE * .8) && !(FN.find === findApple && FN.skip >= 200);
+  if (!add.length && !FN.more) toast('No hay más resultados');
   drawOnline();
 }
 async function songLyrics(s){
@@ -222,7 +237,7 @@ function drawOnline(){
   const msg = (h, p, btn = '') => `<div class="empty" style="padding:36px 30px 20px"><h2>${h}</h2>${p}${btn}</div>`;
   if (FN.song) { // por partes, para no cortar el video
     const s = FN.song; if (!$('#fnVid') || el.dataset.cur !== s.id) { el.dataset.cur = s.id; el.innerHTML = songHTML(s); }
-    drawPreview(s); drawVideo(s); $('#fnYt').innerHTML = ytHTML(s); $('#fnLyr').innerHTML = s.lyOpen ? lyrHTML(s) : ''; $('#fnLyBtn').classList.toggle('open', !!s.lyOpen); $('#fnLyBtn').setAttribute('aria-expanded', !!s.lyOpen); drawRecs(s); $('#fnLinks').innerHTML = linksHTML(); return;
+    drawPreview(s); drawVideo(s); $('#fnYt').innerHTML = ytHTML(s); $('#fnLyr').innerHTML = s.lyOpen ? lyrHTML(s) : ''; $('#fnLyBtn').classList.toggle('open', !!s.lyOpen); $('#fnLyBtn').setAttribute('aria-expanded', !!s.lyOpen); drawTags(s); drawRecs(s); $('#fnLinks').innerHTML = linksHTML(); return;
   }
   el.dataset.cur = '';
   if (FN.artist) { el.innerHTML = artistHTML(FN.artist); return; }
@@ -230,7 +245,7 @@ function drawOnline(){
   if (!navigator.onLine) h = msg('Sin internet', 'Este buscador necesita conexión. La música de tu biblioteca sigue sonando sin internet.');
   else if (FN.state === 'loading') h = '<div class="empty">Buscando…</div>';
   else if (FN.state === 'error') h = msg('No se pudo buscar', 'Revisa tu internet e inténtalo de nuevo.', `<br><button id="fnRetry">Reintentar</button><div class="note" style="margin-top:16px">${esc(FN.why.join(' · '))}</div>`);
-  else if (FN.state === 'idle') h = msg('Busca una canción', 'Verás su foto, artista, letra, video y su enlace de YouTube.');
+  else if (FN.state === 'idle') h = msg('Busca una canción', 'Verás su foto, artista, letra, video y su enlace de YouTube.') + exploreHTML();
   else h = (FN.items.length ? `<ul class="list">${FN.items.map(songLi).join('')}</ul>${FN.more ? '<div class="fn-more"><button id="fnMore">Ver más resultados</button></div>' : ''}`
     : msg('Sin resultados', 'Prueba con menos palabras, o búscala en YouTube.', `<br><a class="ytgo" href="${esc(ytLink({title: FN.done}))}" target="_blank" rel="noopener">Buscar en YouTube</a>`));
   el.innerHTML = h + linksHTML();
@@ -246,7 +261,7 @@ function songHTML(s){
       <div id="fnPvBox"></div>${s.cover ? `<button class="fn-img" id="fnImg">${I.image}Guardar imagen en Fotos</button>` : ''}
       ${s.page ? `<a class="fn-apple" href="${esc(s.page)}" target="_blank" rel="noopener">Ver en ${esc(s.src)}</a>` : ''}</div>
     <div class="fn-yt"><div class="k">Video</div><div id="fnVid"></div><div id="fnYt"></div></div>
-    <button class="fn-lyb" id="fnLyBtn" aria-controls="fnLyr"><span>Letra</span>${I.chev}</button><div style="padding:0 16px" id="fnLyr"></div><div id="fnRec"></div><div id="fnLinks"></div>`;
+    <button class="fn-lyb" id="fnLyBtn" aria-controls="fnLyr"><span>Letra</span>${I.chev}</button><div style="padding:0 16px" id="fnLyr"></div><div id="fnTags"></div><div id="fnRec"></div><div id="fnLinks"></div>`;
 }
 // Guarda dónde estaba, para que el botón de arriba vuelva ahí
 function goFrom(){
@@ -278,7 +293,7 @@ document.addEventListener('click', async e => {
     goFrom(); FN.artist = null; FN.song = s; if (!s.vid || s.vid === 'none' || s.redo) songVideo(s); // redo: estaba bloqueado, quizá por el Wi-Fi de ese momento
     drawOnline(); $('#view').scrollTop = 0;
     if (s.cover) songImage(s);
-    findPreview(s); songRecs(s);
+    findPreview(s); songRecs(s); songGenre(s);
     if (!s.ly || s.ly === 'error') songLyrics(s);
   }
 });

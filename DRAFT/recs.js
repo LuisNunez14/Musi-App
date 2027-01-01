@@ -47,14 +47,14 @@ async function artistSongs(a){
 }
 function artistHTML(a){
   const wait = a.state === 'loading', bad = a.state === 'error';
-  return `<button class="back" id="fnBack">${I.back}Volver</button><div class="pl-head fn-head">${a.pic ? bgArt(a.pic, 'ar-big') : ''}<h2>${esc(a.name)}</h2><div class="c">Sus canciones más escuchadas</div></div>
-    ${a.songs.length ? `<ul class="list">${a.songs.map(songLi).join('')}</ul>` : wait || bad ? '' : '<div class="empty">No encontré canciones de este artista.</div>'}
+  return `<button class="back" id="fnBack">${I.back}Volver</button><div class="pl-head fn-head">${a.pic ? bgArt(a.pic, 'ar-big') : ''}<h2>${esc(a.name)}</h2><div class="c">${a.tag ? 'Canciones de listas de Deezer sobre este tema' : 'Sus canciones más escuchadas'}</div></div>
+    ${a.songs.length ? `<ul class="list">${a.songs.map(songLi).join('')}</ul>` : wait || bad ? '' : `<div class="empty">No encontré canciones de ${a.tag ? 'este tema' : 'este artista'}.</div>`}
     ${wait ? '<div class="empty" style="padding:24px">Buscando canciones…</div>' : bad ? '<div class="fn-more"><button id="arMore">No se pudieron cargar. Reintentar</button></div>' : a.more ? '<div class="fn-more"><button id="arMore">Ver más canciones</button></div>' : ''}`;
 }
 document.addEventListener('click', e => {
   if (S.tab !== 'online') return; const t = e.target, s = FN.song;
   if (s && t.closest('#rcRetry')) return songRecs(s);
-  if (FN.artist && t.closest('#arMore')) return artistSongs(FN.artist);
+  if (FN.artist && t.closest('#arMore')) return FN.artist.tag ? tagSongs(FN.artist) : artistSongs(FN.artist);
   const b = s && s.recs && s.recs.near && t.closest('[data-artist]'); if (!b) return;
   const a = b.dataset.artist === 'me' ? s.recs.me : s.recs.near.find(x => String(x.id) === b.dataset.artist); if (a) openArtist(a);
 });
