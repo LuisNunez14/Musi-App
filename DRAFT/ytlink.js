@@ -61,21 +61,31 @@ async function ytAPI(path, q, key){
 }
 // Elige el video oficial: canal del artista primero; fuera las versiones que no se pidieron
 const OTHER = /\b(lyrics?|letra|cover|karaoke|instrumental|remix|en vivo|live|acustic[ao]|acoustic|slowed|sped up|nightcore|8d|reaccion|reaction|tutorial|piano|guitar|guitarra|1 hora|1 hour|teaser|trailer|behind the scenes|detras de camaras)\b/g;
-function pickOfficial(items, s){
+const SOFT = /^(lyrics?|letra)$/; // la misma grabación, con la letra en pantalla
+function rankVideos(items, s){
   const flat = x => nn(x).replace(/ /g, ''), a = flat(mainArtist(s)), t = nn(baseTitle(s)), asked = nn(s.title);
   return items.map((x, i) => {
     const sn = x.snippet || {}, title = nn(unHTML(sn.title)), ch = flat(unHTML(sn.channelTitle)), own = !!a && [a, a + 'vevo', a + 'topic', a + 'oficial', a + 'official', a + 'music', a + 'musica', a + 'tv'].includes(ch);
     if (!VID_ID.test((x.id || {}).videoId || '') || !t || !(' ' + title + ' ').includes(' ' + t + ' ') || !(own || (a && title.replace(/ /g, '').includes(a)))) return null;
-    const extra = (title.match(OTHER) || []).filter(w => !asked.includes(w)).length, missing = (asked.match(OTHER) || []).filter(w => !title.includes(w)).length;
-    return {id: x.id.videoId, n: (own ? 40 : 0) + (/\b(official|oficial)\b/.test(title) ? 20 : 0) + (ch.endsWith('topic') ? -15 : 0) - extra * 45 - missing * 20 - i * 2};
-  }).filter(x => x && x.n > -40).sort((x, y) => y.n - x.n)[0] || null;
+    const more = (title.match(OTHER) || []).filter(w => !asked.includes(w)), extra = more.length, missing = (asked.match(OTHER) || []).filter(w => !title.includes(w)).length;
+    return {id: x.id.videoId, n: (own ? 40 : 0) + (/\b(official|oficial)\b/.test(title) ? 20 : 0) + (ch.endsWith('topic') ? -15 : 0) - extra * 45 - missing * 20 - i * 2, same: !missing && more.every(w => SOFT.test(w))};
+  }).filter(Boolean).sort((x, y) => y.n - x.n);
+}
+const pickOfficial = (items, s) => rankVideos(items, s).find(x => x.n > -40) || null;
+// Cuáles deja ver YouTube fuera de su página: el oficial primero y después otras versiones de la misma grabación. Esta consulta no gasta de las 100 búsquedas.
+async function playable(ids){
+  try {
+    const l = (await ytAPI('videos', {part: 'status,contentDetails', id: ids.join(',')}, ytKey())).items || [];
+    return ids.filter(id => l.some(x => x.id === id && (x.status || {}).embeddable !== false && ((x.contentDetails || {}).contentRating || {}).ytRating !== 'ytAgeRestricted'));
+  } catch (e) { console.warn('video', e); return ids; }
 }
 function ytCache(){ try { const c = JSON.parse(localStorage.getItem('ytCache') || '{}'), old = Date.now() - 25 * 864e5; return Object.fromEntries(Object.entries(c).filter(([, v]) => Array.isArray(v) && v[1] > old)); } catch { return {}; } }
 async function vidYouTube(s){
-  const k = nn(songName(s)), c = ytCache(); if (c[k]) return c[k][0];
+  const k = nn(songName(s)), c = ytCache(); if (c[k] && Array.isArray(c[k][2])) { s.plays = c[k][2].filter(x => VID_ID.test(x)); return c[k][0]; }
   const j = await ytAPI('search', {part: 'snippet', type: 'video', maxResults: 15, q: songName({artist: s.artist, title: s.title})}, ytKey());
-  const v = pickOfficial(j.items || [], s); if (!v) return '';
-  c[k] = [v.id, Date.now()]; localStorage.setItem('ytCache', JSON.stringify(Object.fromEntries(Object.entries(c).slice(-300)))); // para no gastar otra búsqueda
+  const all = rankVideos(j.items || [], s), v = all.find(x => x.n > -40); if (!v) return '';
+  s.plays = await playable([...new Set([v, ...all.filter(x => x.same)].map(x => x.id))].slice(0, 6));
+  c[k] = [v.id, Date.now(), s.plays]; localStorage.setItem('ytCache', JSON.stringify(Object.fromEntries(Object.entries(c).slice(-300)))); // para no gastar otra búsqueda
   return v.id;
 }
 
@@ -85,6 +95,7 @@ const watchURL = id => 'https://www.youtube.com/watch?v=' + id;
 // YouTube da una miniatura gris de 120 px cuando el video ya no existe
 const videoAlive = id => new Promise(r => { const i = new Image(), to = setTimeout(() => r(true), 4000); i.onload = () => { clearTimeout(to); r(i.naturalWidth !== 120); }; i.onerror = () => { clearTimeout(to); r(true); }; i.src = 'https://i.ytimg.com/vi/' + id + '/mqdefault.jpg'; });
 async function songVideo(s){
+  s.plays = null; s.pi = 0;
   const mine = picked(s); if (mine) { s.vid = mine; return; }
   s.vid = 'loading';
   let id = '', bad = [];

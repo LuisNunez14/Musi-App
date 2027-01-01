@@ -7,19 +7,48 @@ function videoHTML(s){
   const v = s.vid;
   if (!v || v === 'loading') return '<div class="note vd-note">Buscando el video…</div>';
   if (v === 'none') return '<div class="note vd-note">No encontré el video de esta canción.</div>';
-  return `<div class="vd-box" id="vdBox"><button class="vd-play" id="vdPlay" aria-label="Ver el video" style="background-image:url('https://i.ytimg.com/vi/${v}/hqdefault.jpg')"><i>${I.play}</i></button><button class="vd-x" id="vdX" aria-label="Salir de pantalla completa">✕</button></div>
-    <div class="row-actions vd-act"><button id="vdBig">Pantalla completa</button></div>`;
+  const l = vidList(s);
+  return `<div class="vd-box" id="vdBox">${l.length && s.pi < l.length ? `<button class="vd-play" id="vdPlay" aria-label="Ver el video" style="background-image:url('https://i.ytimg.com/vi/${l[s.pi]}/hqdefault.jpg')"><i>${I.play}</i></button>` : blockedHTML(s)}<button class="vd-x" id="vdX" aria-label="Salir de pantalla completa">✕</button></div>
+    <div class="note vd-note" id="vdNote">${noteText(s)}</div><div class="row-actions vd-act"><button id="vdBig">Pantalla completa</button>${l.length > 1 ? '<button id="vdOther">Otra versión</button>' : ''}</div>`;
 }
+/* Algunos videos están bloqueados fuera de YouTube. ytlink.js deja en s.plays los que sí se pueden ver aquí; si no lo sabe (sin clave), se intenta con el del enlace. */
+const vidList = s => Array.isArray(s.plays) ? s.plays : [s.vid];
+const noteText = s => { const v = vidList(s)[s.pi]; return !v || v === s.vid ? '' : s.pi && vidList(s)[0] === s.vid && !s.blocked ? 'Esta es otra versión de la canción.' : 'El video oficial solo se puede ver en YouTube. Esta es otra versión.'; };
+const blockedHTML = s => `<div class="vd-no" id="vdNo"><div>YouTube no deja ver este video fuera de su página.</div><a href="${watchURL(s.vid)}" target="_blank" rel="noopener">Ver en YouTube</a></div>`;
+const vidSrc = id => `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&playsinline=1&rel=0&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
+// Cambia de versión en el mismo cuadro, para no salir de pantalla completa
+function nextVideo(s, blocked){
+  const f = $('#vdBox iframe'), l = vidList(s); s.pi = s.pi || 0;
+  if (blocked) { if (l[s.pi] === s.vid) s.blocked = true; s.plays = l.filter((_, i) => i !== s.pi); } else s.pi++;
+  const n = vidList(s); if (s.pi >= n.length) s.pi = 0;
+  if (!n.length) { VD.on = false; return drawVideo(s, true); }
+  if (!f) { drawVideo(s, true); return playVideo(); }
+  VD.ready = false; f.src = vidSrc(n[s.pi]); $('#vdNote').textContent = noteText(s);
+  const o = $('#vdOther'); if (o && n.length < 2) o.remove();
+}
+// El reproductor de YouTube avisa por mensajes si el video no se puede ver aquí. Se le pide el aviso sin cargar código de YouTube en la app.
+const YT_HOST = 'https://www.youtube-nocookie.com';
+function hearVideo(f){
+  const src = f.src; let n = 0;
+  const ask = () => { if (!f.isConnected || f.src !== src || n++ > 20) return clearInterval(t); for (const m of [{event: 'listening', id: 1, channel: 'widget'}, {event: 'command', func: 'addEventListener', args: ['onError'], id: 1, channel: 'widget'}]) f.contentWindow.postMessage(JSON.stringify(m), YT_HOST); };
+  const t = setInterval(ask, 250); ask();
+}
+addEventListener('message', e => {
+  const f = $('#vdBox iframe'); if (!f || e.source !== f.contentWindow || e.origin !== YT_HOST || !FN.song) return;
+  let d; try { d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch { return; }
+  if (!d || d.event !== 'onError' || !VD.ready || ![100, 101, 150].includes(+d.info)) return; // borrado o bloqueado fuera de YouTube
+  VD.ready = false; nextVideo(FN.song, true);
+});
 // Solo se vuelve a dibujar si cambió el video: la página se actualiza cuando llega la letra, y eso no debe cortarlo
 function drawVideo(s, force){
-  const b = $('#fnVid'), k = s.id + '|' + (s.vid || ''); if (!b || (b.dataset.v === k && !force)) return;
+  const b = $('#fnVid'); s.pi = s.pi || 0; const k = s.id + '|' + (s.vid || ''); if (!b || (b.dataset.v === k && !force)) return;
   bigVideo(false); VD.on = false; b.dataset.v = k; b.innerHTML = videoHTML(s);
 }
 function playVideo(){
-  const v = FN.song && FN.song.vid, p = $('#vdPlay'); if (!p || !VID_ID.test(v || '')) return;
-  audio.pause(); VD.on = true;
+  const p = $('#vdPlay'), v = p && FN.song && vidList(FN.song)[FN.song.pi]; if (!VID_ID.test(v || '')) return;
+  audio.pause(); VD.on = true; VD.ready = false;
   const f = document.createElement('iframe');
-  f.src = `https://www.youtube-nocookie.com/embed/${v}?autoplay=1&playsinline=1&rel=0`;
+  f.src = vidSrc(v); f.onload = () => { VD.ready = true; hearVideo(f); };
   f.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture'; f.allowFullscreen = true; f.referrerPolicy = 'strict-origin-when-cross-origin'; f.title = 'Video de YouTube';
   p.replaceWith(f);
 }
@@ -34,7 +63,8 @@ document.addEventListener('click', e => {
   if (S.tab !== 'online' || !FN.song) return;
   const t = e.target;
   if (t.closest('#vdPlay')) return playVideo();
-  if (t.closest('#vdBig')) { playVideo(); return bigVideo(true); }
+  if (t.closest('#vdOther')) return nextVideo(FN.song);
+  if (t.closest('#vdBig')) { if ($('#vdNo')) return toast('Este video solo se puede ver en YouTube'); playVideo(); return bigVideo(true); }
   if (t.closest('#vdX')) return bigVideo(false);
 });
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && VD.big) bigVideo(false); });
