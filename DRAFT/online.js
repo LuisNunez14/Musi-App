@@ -223,13 +223,11 @@ function lyrHTML(s){
     : ly === 'error' ? '<div class="note">No se pudo cargar la letra. <button id="fnLy" style="color:var(--accent);font-weight:600">Reintentar</button></div>' : `<div class="fn-ly">${esc(ly.text)}</div><div class="note">${esc(ly.name)} · LRCLIB</div>`;
 }
 function songHTML(s){
-  const url = ytLink(s);
   return `<button class="back" id="fnBack">${I.back}Resultados</button>
     <div class="pl-head fn-head">${bgArt(s.cover)}<h2>${esc(s.title)}</h2><div class="fn-artist">${esc(s.artist)}</div><div class="c">${esc([s.album, s.year, s.genre, s.duration ? fmt(s.duration) : ''].filter(Boolean).join(' · '))}</div>
       ${s.cover ? `<button class="fn-img" id="fnImg">${I.image}Guardar imagen en Fotos</button>` : ''}
       ${s.page ? `<a class="fn-apple" href="${esc(s.page)}" target="_blank" rel="noopener">Ver en ${esc(s.src)}</a>` : ''}</div>
-    <div class="fn-yt"><div class="k">Enlace de YouTube</div><a href="${esc(url)}" target="_blank" rel="noopener">Ver «${esc(s.title)}» en YouTube</a>
-      <div class="row-actions" style="padding:10px 0 0"><button data-copy="${esc(url)}" data-ok="Enlace copiado">Copiar enlace</button><button data-copy="${esc(songName(s))}" data-ok="Nombre copiado">Copiar nombre</button></div></div>
+    <div class="fn-yt">${ytHTML(s)}</div>
     <div class="sec-h"><span>Letra</span></div><div style="padding:0 16px">${lyrHTML(s)}</div>`;
 }
 async function copyText(txt){
@@ -251,7 +249,7 @@ document.addEventListener('click', async e => {
   const cp = t.closest('[data-copy]'); if (cp) return toast(await copyText(cp.dataset.copy) ? cp.dataset.ok : 'No se pudo copiar');
   const r = t.closest('[data-song]'); if (r) {
     const s = FN.items.find(x => x.id === r.dataset.song); if (!s) return;
-    FN.scroll = $('#view').scrollTop; FN.song = s; drawOnline(); $('#view').scrollTop = 0;
+    FN.scroll = $('#view').scrollTop; FN.song = s; if (!s.vid || s.vid === 'none') songVideo(s); drawOnline(); $('#view').scrollTop = 0;
     if (s.cover) songImage(s);
     if (!s.ly || s.ly === 'error') songLyrics(s);
   }
