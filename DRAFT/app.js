@@ -404,8 +404,11 @@ let lastSave = 0;
 audio.addEventListener('timeupdate', () => { if (Date.now() - lastSave > 4000) { lastSave = Date.now(); saveLast(); } });
 audio.addEventListener('pause', saveLast);
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveLast(); });
-function playTrack(id, ids){ setQueue(ids, id); playIndex(S.qi); }
+// La barra de la canción se puede ocultar con su "x". Vuelve al tocar una canción o darle a play, no al pasar sola a la siguiente.
+function hideMini(off){ if (off) localStorage.setItem('miniOff', '1'); else localStorage.removeItem('miniOff'); $('#mini').classList.toggle('off', off); }
+function playTrack(id, ids){ hideMini(false); setQueue(ids, id); playIndex(S.qi); }
 function toggle(){
+  if (audio.paused) hideMini(false);
   if (!currentId) { if (S.queue.length) return playIndex(Math.max(0,S.qi)); if (S.tracks.length) return playTrack(S.tracks[0].id, sortedTracks().map(t=>t.id)); return; }
   audio.paused ? audio.play() : audio.pause();
 }
@@ -678,7 +681,7 @@ function folderMenu(f){
 }
 
 /* ---------- Actualizar la app (botón en Ajustes) ---------- */
-const APP_VERSION = 45; // igual que VERSION en sw.js
+const APP_VERSION = 46; // igual que VERSION en sw.js
 async function updateApp(){
   const btn = $('#appUpd'); if (!btn || btn.disabled) return;
   if (!navigator.onLine) return toast('Necesitas internet para actualizar');
@@ -1130,7 +1133,7 @@ document.addEventListener('click', e => {
   if (row) {
     const id = row.dataset.id;
     if (S.selectMode) { S.selected.has(id) ? S.selected.delete(id) : S.selected.add(id); row.querySelector('.selchk')?.classList.toggle('on', S.selected.has(id)); return renderSelBar(); }
-    if (id === currentId) return openPlayer();
+    if (id === currentId) { hideMini(false); return openPlayer(); }
     return playTrack(id, visibleIds());
   }
 });
@@ -1152,6 +1155,8 @@ function saveModes(){ localStorage.setItem('shuffle', S.shuffle ? '1' : '0'); lo
 
 $('#miniPlay').onclick = e => { e.stopPropagation(); toggle(); };
 $('#miniNext').onclick = e => { e.stopPropagation(); next(); };
+$('#miniHide').onclick = e => { e.stopPropagation(); hideMini(true); if (!localStorage.getItem('miniTip')) { localStorage.setItem('miniTip', '1'); toast('La canción sigue en la pestaña de la nota musical'); } };
+$('#mini').classList.toggle('off', !!localStorage.getItem('miniOff'));
 $('#miniOpen').onclick = openPlayer; $('#miniArt').onclick = openPlayer;
 $('#btnPlay').onclick = toggle; $('#btnNext').onclick = () => next(); $('#btnPrev').onclick = prev;
 $('#btnShuffle').onclick = () => {
