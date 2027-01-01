@@ -1,5 +1,5 @@
 /* Service worker: hace que la app funcione sin internet. */
-const VERSION = 'mimusica-v46';
+const VERSION = 'mimusica-v47';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest',
   'logo.png', 'devices.js', 'lyrics.js', 'backup.js', 'online.js', 'ytlink.js', 'video.js', 'history.js', 'jukebox.js', 'cassette.js', 'vinyl.js', 'lib/peerjs.min.js', 'lib/qrcode.js', 'lib/jsQR.js'];
 
