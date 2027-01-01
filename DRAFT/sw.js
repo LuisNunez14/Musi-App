@@ -1,7 +1,7 @@
 /* Service worker: hace que la app funcione sin internet. */
-const VERSION = 'mimusica-v48';
+const VERSION = 'mimusica-v49';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest',
-  'logo.png', 'devices.js', 'lyrics.js', 'backup.js', 'online.js', 'ytlink.js', 'video.js', 'history.js', 'jukebox.js', 'cassette.js', 'vinyl.js', 'lib/peerjs.min.js', 'lib/qrcode.js', 'lib/jsQR.js'];
+  'logo.png', 'devices.js', 'lyrics.js', 'backup.js', 'online.js', 'ytlink.js', 'video.js', 'preview.js', 'history.js', 'jukebox.js', 'cassette.js', 'vinyl.js', 'lib/peerjs.min.js', 'lib/qrcode.js', 'lib/jsQR.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL.map(u => new Request(u, {cache:'reload'})))).then(() => self.skipWaiting()));
