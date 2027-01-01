@@ -357,6 +357,4 @@ html.full .mini,html.full .selbar{bottom:auto;top:calc(var(--H) - var(--tab-h) -
 
 /* v42: enlace exacto de YouTube */
 .yt-msg{font-size:14px;line-height:1.4;color:var(--muted);margin:2px 0 8px}
-.fn-yt .yt-find+.yt-msg{margin:8px 0 0}
-.yt-alt{font-size:13px;color:var(--muted);margin-top:12px;text-align:center}
-.fn-yt .yt-alt a,.yt-alt button{font-size:13px;color:var(--accent);font-weight:600;text-decoration:none;padding:6px 2px}
+.yt-msg button{color:var(--accent);font-weight:600}
