@@ -57,7 +57,7 @@ function drawVideo(s, force){
 }
 function playVideo(){
   const p = $('#vdPlay'), v = p && FN.song && vidList(FN.song)[FN.song.pi]; if (!VID_ID.test(v || '')) return;
-  audio.pause(); VD.on = true; VD.ready = false;
+  audio.pause(); stopPreview(); VD.on = true; VD.ready = false;
   const f = document.createElement('iframe');
   f.src = vidSrc(v); f.onload = () => { VD.ready = true; hearVideo(f); };
   f.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture'; f.allowFullscreen = true; f.referrerPolicy = 'strict-origin-when-cross-origin'; f.title = 'Video de YouTube';

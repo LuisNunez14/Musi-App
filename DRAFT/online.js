@@ -34,7 +34,7 @@ async function findApple(q, n = 0){
   return (j.results || []).slice(n).filter(x => x.trackName).map(x => {
     const art = webURL(x.artworkUrl100);
     return {id: 'a' + x.trackId, title: x.trackName, artist: x.artistName || '', album: x.collectionName || '', year: (x.releaseDate || '').slice(0, 4), genre: x.primaryGenreName || '',
-      duration: (x.trackTimeMillis || 0) / 1000, thumb: art, cover: art.replace(/\/100x100bb\./, '/600x600bb.'), big: art.replace(/\/100x100bb\./, '/1200x1200bb.'), page: webURL(x.trackViewUrl), src: 'Apple Music'};
+      duration: (x.trackTimeMillis || 0) / 1000, thumb: art, cover: art.replace(/\/100x100bb\./, '/600x600bb.'), big: art.replace(/\/100x100bb\./, '/1200x1200bb.'), page: webURL(x.trackViewUrl), preview: webURL(x.previewUrl), src: 'Apple Music'};
   });
 }
 async function findDeezer(q, n = 0){
@@ -42,7 +42,7 @@ async function findDeezer(q, n = 0){
   if (j.error) throw new Error(j.error.message || 'error');
   return (Array.isArray(j.data) ? j.data : []).filter(x => x && x.title).map(x => {
     const al = x.album || {}, small = webURL(al.cover_medium);
-    return {id: 'd' + x.id, title: String(x.title), artist: String((x.artist || {}).name || ''), album: String(al.title || ''), year: '', genre: '', duration: +x.duration || 0, thumb: small, cover: webURL(al.cover_xl) || small, page: webURL(x.link), src: 'Deezer'};
+    return {id: 'd' + x.id, title: String(x.title), artist: String((x.artist || {}).name || ''), album: String(al.title || ''), year: '', genre: '', duration: +x.duration || 0, thumb: small, cover: webURL(al.cover_xl) || small, page: webURL(x.link), preview: webURL(x.preview), src: 'Deezer'};
   });
 }
 async function findMB(q, n = 0){
@@ -221,7 +221,7 @@ function drawOnline(){
   const msg = (h, p, btn = '') => `<div class="empty" style="padding:36px 30px 20px"><h2>${h}</h2>${p}${btn}</div>`;
   if (FN.song) { // por partes, para no cortar el video
     const s = FN.song; if (!$('#fnVid') || el.dataset.cur !== s.id) { el.dataset.cur = s.id; el.innerHTML = songHTML(s); }
-    drawVideo(s); $('#fnYt').innerHTML = ytHTML(s); $('#fnLyr').innerHTML = lyrHTML(s); $('#fnLinks').innerHTML = linksHTML(); return;
+    drawPreview(s); drawVideo(s); $('#fnYt').innerHTML = ytHTML(s); $('#fnLyr').innerHTML = lyrHTML(s); $('#fnLinks').innerHTML = linksHTML(); return;
   }
   let h;
   if (!navigator.onLine) h = msg('Sin internet', 'Este buscador necesita conexión. La música de tu biblioteca sigue sonando sin internet.');
@@ -240,7 +240,7 @@ function lyrHTML(s){
 function songHTML(s){
   return `<button class="back" id="fnBack">${I.back}Resultados</button>
     <div class="pl-head fn-head">${bgArt(s.cover)}<h2>${esc(s.title)}</h2><div class="fn-artist">${esc(s.artist)}</div><div class="c">${esc([s.album, s.year, s.genre, s.duration ? fmt(s.duration) : ''].filter(Boolean).join(' · '))}</div>
-      ${s.cover ? `<button class="fn-img" id="fnImg">${I.image}Guardar imagen en Fotos</button>` : ''}
+      <div id="fnPvBox"></div>${s.cover ? `<button class="fn-img" id="fnImg">${I.image}Guardar imagen en Fotos</button>` : ''}
       ${s.page ? `<a class="fn-apple" href="${esc(s.page)}" target="_blank" rel="noopener">Ver en ${esc(s.src)}</a>` : ''}</div>
     <div class="fn-yt"><div class="k">Video</div><div id="fnVid"></div><div id="fnYt"></div></div>
     <div class="sec-h"><span>Letra</span></div><div style="padding:0 16px" id="fnLyr"></div><div id="fnLinks"></div>`;
@@ -268,6 +268,7 @@ document.addEventListener('click', async e => {
     FN.scroll = $('#view').scrollTop; FN.song = s; if (!s.vid || s.vid === 'none' || s.redo) songVideo(s); // redo: estaba bloqueado, quizá por el Wi-Fi de ese momento
     drawOnline(); $('#view').scrollTop = 0;
     if (s.cover) songImage(s);
+    findPreview(s);
     if (!s.ly || s.ly === 'error') songLyrics(s);
   }
 });
