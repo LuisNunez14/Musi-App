@@ -1,6 +1,6 @@
 /* Enlace exacto del video (youtube.com/watch?v=…) de una canción buscada.
    YouTube solo deja buscar con una clave, así que sale de catálogos abiertos (TheAudioDB, Wikidata, MusicBrainz).
-   Si ninguno lo tiene, el usuario pega el enlace y la app lo recuerda. Nunca se copia un enlace de búsqueda como si fuera el video. */
+   Si ninguno lo tiene, se dice. Nunca se copia un enlace de búsqueda como si fuera el video. */
 'use strict';
 
 const VID_ID = /^[\w-]{11}$/;
@@ -37,8 +37,8 @@ async function vidWikidata(s){
 }
 async function vidMusicBrainz(s){
   const q = x => '"' + x.replace(/["\\]/g, ' ') + '"', mb = 'https://musicbrainz.org/ws/2/recording', rest = () => new Promise(r => setTimeout(r, 1100)); // pide como mucho una consulta por segundo
-  const l = ((await getJSON(mb + '?fmt=json&limit=10&query=' + encodeURIComponent(`recording:${q(baseTitle(s))} AND artist:${q(mainArtist(s))} AND video:true`))).recordings || [])
-    .filter(x => sameTitle(baseTitle({title: x.title, artist: ''}), s) && (x['artist-credit'] || []).some(a => sameArtist(a.name, s))).slice(0, 2);
+  const l = ((await getJSON(mb + '?fmt=json&limit=25&query=' + encodeURIComponent(`recording:${q(baseTitle(s))} AND artist:${q(mainArtist(s))}`))).recordings || [])
+    .filter(x => sameTitle(baseTitle({title: x.title, artist: ''}), s) && (x['artist-credit'] || []).some(a => sameArtist(a.name, s))).sort((a, b) => !!b.video - !!a.video).slice(0, 3); // primero los videos
   for (const x of l) {
     await rest();
     const r = ((await getJSON(mb + '/' + encodeURIComponent(x.id) + '?fmt=json&inc=url-rels')).relations || []).map(r => videoId((r.url || {}).resource)).find(Boolean);
@@ -46,43 +46,28 @@ async function vidMusicBrainz(s){
   }
   return '';
 }
-function picks(){ try { const p = JSON.parse(localStorage.getItem('ytPicks') || '{}'); return p && typeof p === 'object' ? p : {}; } catch { return {}; } }
-const pickKey = s => nn(songName(s));
-function setPick(s, id){ const p = picks(), k = pickKey(s); delete p[k]; if (id) p[k] = id; localStorage.setItem('ytPicks', JSON.stringify(Object.fromEntries(Object.entries(p).slice(-300)))); }
+// Enlaces que el usuario pegó en la versión 42
+function picked(s){ try { const id = JSON.parse(localStorage.getItem('ytPicks') || '{}')[nn(songName(s))]; return VID_ID.test(id || '') ? id : ''; } catch { return ''; } }
 const watchURL = id => 'https://www.youtube.com/watch?v=' + id;
 // YouTube da una miniatura gris de 120 px cuando el video ya no existe
 const videoAlive = id => new Promise(r => { const i = new Image(), to = setTimeout(() => r(true), 4000); i.onload = () => { clearTimeout(to); r(i.naturalWidth !== 120); }; i.onerror = () => { clearTimeout(to); r(true); }; i.src = 'https://i.ytimg.com/vi/' + id + '/mqdefault.jpg'; });
 async function songVideo(s){
-  const mine = picks()[pickKey(s)]; if (VID_ID.test(mine || '')) { s.vid = mine; return; }
+  const mine = picked(s); if (mine) { s.vid = mine; return; }
   s.vid = 'loading';
-  let id = '';
-  for (const f of [vidAudioDB, vidWikidata, vidMusicBrainz]) {
-    try { id = await f(s); if (id && !await videoAlive(id)) id = ''; } catch (e) { id = ''; console.warn('video', f.name, e); }
-    if (s.vid !== 'loading') return; // mientras tanto pegó uno
+  let id = '', bad = [];
+  for (const [name, f] of [['TheAudioDB', vidAudioDB], ['Wikidata', vidWikidata], ['MusicBrainz', vidMusicBrainz]]) {
+    try { id = await f(s); if (id && !await videoAlive(id)) id = ''; } catch (e) { id = ''; bad.push(name); console.warn('video', name, e); }
     if (id) break;
   }
-  s.vid = id || 'none'; if (FN.song === s) drawOnline();
+  s.vid = id || 'none'; s.vidBad = bad; if (FN.song === s) drawOnline();
 }
 
 /* ---------- En la página de la canción ---------- */
 function ytHTML(s){
-  const find = `<a class="yt-find" href="${esc(ytLink(s))}" target="_blank" rel="noopener">`, name = `<button data-copy="${esc(songName(s))}" data-ok="Nombre copiado">Copiar nombre</button>`, row = x => `<div class="row-actions" style="padding:10px 0 0">${x}</div>`;
-  if (!s.vid || s.vid === 'loading') return `<div class="k">Enlace de YouTube</div><div class="yt-msg">Buscando el video exacto…</div>${row('<button disabled style="opacity:.45">Copiar enlace</button>' + name)}`;
-  if (s.vid === 'none') return `<div class="k">Enlace de YouTube</div><div class="yt-msg">No encontré el video exacto, así que no hay enlace para copiar.</div>${find}Buscar «${esc(s.title)}» en YouTube</a>
-    <div class="yt-msg">Si lo encuentras ahí, toca <b>Compartir → Copiar enlace</b> y pégalo aquí. La app lo recordará.</div>${row('<button id="ytPaste">Pegar enlace</button>' + name)}`;
-  const u = watchURL(s.vid);
-  return `<div class="k">Enlace de YouTube</div><a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace('https://www.', ''))}</a>${row(`<button data-copy="${esc(u)}" data-ok="Enlace copiado">Copiar enlace</button>${name}`)}
-    <div class="yt-alt">¿No es este? ${find}Buscar otro</a> · <button id="ytPaste">Pegar enlace</button></div>`;
+  const ok = s.vid && s.vid !== 'loading' && s.vid !== 'none', u = ok ? watchURL(s.vid) : '';
+  const info = ok ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace('https://www.', ''))}</a>`
+    : s.vid === 'none' ? `<div class="yt-msg">No encontré el enlace oficial de esta canción.${s.vidBad && s.vidBad.length ? ` No respondió: ${esc(s.vidBad.join(', '))}. <button id="ytRetry">Reintentar</button>` : ''}</div><a href="${esc(ytLink(s))}" target="_blank" rel="noopener">Buscar «${esc(s.title)}» en YouTube</a>`
+    : '<div class="yt-msg">Buscando el enlace oficial…</div>';
+  return `<div class="k">Enlace de YouTube</div>${info}<div class="row-actions" style="padding:10px 0 0">${ok ? `<button data-copy="${esc(u)}" data-ok="Enlace copiado">Copiar enlace</button>` : '<button disabled style="opacity:.45">Copiar enlace</button>'}<button data-copy="${esc(songName(s))}" data-ok="Nombre copiado">Copiar nombre</button></div>`;
 }
-function useVideo(s, id){ setPick(s, id); s.vid = id; if (FN.song === s) drawOnline(); toast('Enlace guardado para esta canción'); }
-async function pasteVideo(s){
-  const id = videoId(await readCopied()); if (id && id !== s.vid) return useVideo(s, id);
-  if (FN.song !== s || S.tab !== 'online') return;
-  sheet(`<h4>Enlace del video</h4><div class="note" style="margin:0 0 12px">En YouTube, abre el video correcto, toca <b>Compartir → Copiar enlace</b> y pégalo aquí.</div>
-    <input class="field" id="ytUrl" type="text" inputmode="url" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Enlace de YouTube">
-    <div class="bar"><button class="btn" id="ytNo">Cancelar</button><button class="btn accent" id="ytOk">Guardar</button></div>`, el => {
-    el.querySelector('#ytNo').onclick = closeSheet;
-    el.querySelector('#ytOk').onclick = () => { const i = videoId(el.querySelector('#ytUrl').value); if (!i) return toast('Ese no es el enlace de un video de YouTube'); closeSheet(); useVideo(s, i); };
-  });
-}
-document.addEventListener('click', e => { if (S.tab === 'online' && FN.song && e.target.closest('#ytPaste')) pasteVideo(FN.song); });
+document.addEventListener('click', e => { if (S.tab === 'online' && FN.song && e.target.closest('#ytRetry')) { songVideo(FN.song); drawOnline(); } });
