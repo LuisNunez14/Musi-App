@@ -678,7 +678,7 @@ function folderMenu(f){
 }
 
 /* ---------- Actualizar la app (botón en Ajustes) ---------- */
-const APP_VERSION = 43; // igual que VERSION en sw.js
+const APP_VERSION = 44; // igual que VERSION en sw.js
 async function updateApp(){
   const btn = $('#appUpd'); if (!btn || btn.disabled) return;
   if (!navigator.onLine) return toast('Necesitas internet para actualizar');
@@ -742,6 +742,7 @@ async function renderSettings(){
     <button class="item" id="lyAll" style="width:100%;color:var(--accent);font-weight:600;justify-content:center">Descargar todas las letras</button></div>
     <p class="note">Hazlo una vez con Wi‑Fi. Las letras quedan en tu teléfono y salen aunque no tengas internet. Las canciones nuevas que añadas: vuelve a tocarlo.</p></div>
   <div class="group"><h3>Historial</h3><div class="card"><button class="item" id="openReport" style="width:100%"><span class="lbl" style="text-align:left">Reporte de más escuchadas</span><span class="chev">${I.chev}</span></button></div></div>
+  ${ytKeyHTML()}
   <div class="group"><h3>Reproductor</h3><div class="card"><div class="chips" style="padding:12px">
     <button class="chip${artStyle()==='vinyl'?' on':''}" data-art="vinyl">Vinilo girando</button>
     <button class="chip${artStyle()==='jukebox'?' on':''}" data-art="jukebox">Jukebox</button>
