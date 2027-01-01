@@ -52,6 +52,8 @@ const unHTML = x => { const t = document.createElement('textarea'); t.innerHTML 
 // Cuántas de las 100 búsquedas van hoy en este equipo. El día de Google cambia a la medianoche de California
 const ytDay = () => new Date().toLocaleDateString('en-CA', {timeZone: 'America/Los_Angeles'});
 function ytUsed(){ const [d, n] = (localStorage.getItem('ytUsed') || '').split('|'); return d === ytDay() ? +n || 0 : 0; }
+// A qué hora de aquí vuelven las búsquedas
+function ytBack(){ const d = ytDay(), t = new Date(); t.setMinutes(0, 0, 0); for (let i = 0; i < 26; i++) { t.setHours(t.getHours() + 1); if (t.toLocaleDateString('en-CA', {timeZone: 'America/Los_Angeles'}) !== d) break; } return t.toLocaleTimeString('es-PR', {hour: 'numeric', minute: '2-digit'}); }
 async function ytAPI(path, q, key){
   if (path === 'search') localStorage.setItem('ytUsed', ytDay() + '|' + (ytUsed() + 1));
   const c = new AbortController(), to = setTimeout(() => c.abort(), 9000);
@@ -59,6 +61,9 @@ async function ytAPI(path, q, key){
     const r = await fetch('https://www.googleapis.com/youtube/v3/' + path + '?' + new URLSearchParams({...q, key}), {signal: c.signal, credentials: 'omit', referrerPolicy: 'strict-origin-when-cross-origin'});
     const j = await r.json().catch(() => ({})); if (r.ok) return j;
     const e = j.error || {}, why = [...(e.errors || []), ...(e.details || [])].map(x => x.reason).join(' ');
+    const all = JSON.stringify(e), slow = /per ?minute/i.test(all) && !/per ?day/i.test(all); // dos límites distintos: por minuto y por día
+    if (slow) throw new Error('demasiadas búsquedas seguidas, espera un minuto');
+    if (path === 'search' && /quota|rateLimit|RATE_LIMIT/i.test(why)) localStorage.setItem('ytUsed', ytDay() + '|100'); // otro equipo con la misma clave también gasta
     throw new Error(/quota|rateLimit|RATE_LIMIT/i.test(why) || r.status === 429 ? 'se acabaron las búsquedas de hoy' : /API_KEY_INVALID|keyInvalid/.test(why) || /API key not valid/i.test(e.message) ? 'la clave no es válida' : /REFERR?ER|ipRefererBlocked/i.test(why) ? 'la clave no permite esta página' : /SERVICE_DISABLED|accessNotConfigured|API_KEY_SERVICE_BLOCKED/.test(why) ? 'falta activar YouTube Data API v3 para la clave' : 'error ' + r.status);
   } catch (e) { throw e.name === 'AbortError' || e instanceof TypeError ? new Error('no respondió') : e; }
   finally { clearTimeout(to); }
@@ -100,9 +105,10 @@ function chooseVideo(items, s){
   const soft = all.filter(x => x.same), near = soft.length ? soft : nearVideos(items, s); return {v: near[0] || null, all: near, near: true}; // un video con la letra vale más que nada
 }
 // Cuáles deja ver YouTube fuera de su página: el oficial primero y después otras versiones de la misma grabación. Esta consulta no gasta de las 100 búsquedas.
+const DUR = new Map(), secs = x => { const m = /^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(x || ''); return m ? (+m[1] || 0) * 86400 + (+m[2] || 0) * 3600 + (+m[3] || 0) * 60 + (+m[4] || 0) : 0; };
 async function playable(ids){
   try {
-    const l = (await ytAPI('videos', {part: 'status,contentDetails', id: ids.join(',')}, ytKey())).items || [];
+    const l = (await ytAPI('videos', {part: 'status,contentDetails', id: ids.join(',')}, ytKey())).items || []; l.forEach(x => DUR.set(x.id, secs((x.contentDetails || {}).duration)));
     return ids.filter(id => l.some(x => x.id === id && (x.status || {}).embeddable !== false && ((x.contentDetails || {}).contentRating || {}).ytRating !== 'ytAgeRestricted'));
   } catch (e) { console.warn('video', e); return ids; }
 }
@@ -119,25 +125,41 @@ async function vidYouTube(s){
   return v ? v.id : '';
 }
 
-// Cuando se acaban las búsquedas del día: mirar los últimos videos del canal del artista. Casi no gasta, pero solo sirve si el canal se llama como el artista
-const CHAN = new Map();
+// Antes de gastar una de las 100 búsquedas: mirar los videos del canal del artista. Va en otra cuenta de Google, de 10,000 consultas al día.
+// El canal sale de Wikidata, que dice cuál es el de cada artista, o de que se llame como el artista.
+const CHAN = new Map(), CHOF = new Map();
+async function wikiChannels(name){
+  const api = q => getJSON('https://www.wikidata.org/w/api.php?format=json&origin=*&' + new URLSearchParams(q));
+  const ids = (((await api({action: 'query', list: 'search', srlimit: 10, srsearch: `"${name.replace(/"/g, ' ')}" haswbstatement:P2397`})).query || {}).search || []).map(x => x.title).filter(x => /^Q\d+$/.test(x)); if (!ids.length) return [];
+  const e = (await api({action: 'wbgetentities', ids: ids.join('|'), props: 'labels|aliases|claims'})).entities || {};
+  return ids.map(i => e[i]).filter(x => x && [...Object.values(x.labels || {}), ...Object.values(x.aliases || {}).flat()].some(n => nn(n.value) === nn(name)))
+    .flatMap(x => ((x.claims || {}).P2397 || []).filter(c => c.rank !== 'deprecated').map(c => ((c.mainsnak || {}).datavalue || {}).value)).filter(x => /^UC[\w-]{22}$/.test(x)).slice(0, 4);
+}
+async function channelIds(s){ // varios a la vez; si algo falla, no se recuerda y se prueba otra vez con la próxima canción
+  const name = mainArtist(s), k = nn(name), a = flat(name); if (!k) return []; if (CHOF.has(k)) return CHOF.get(k);
+  const by = q => ytAPI('channels', {part: 'snippet', ...q}, ytKey()).then(j => (j.items || []).filter(c => typeof c.id === 'string' && ownChannel(unHTML((c.snippet || {}).title), s)).map(c => c.id));
+  const r = await Promise.allSettled([wikiChannels(name), ...(/^[a-z0-9]{2,}$/.test(a) ? [by({forHandle: '@' + a}), by({forUsername: a + 'VEVO'}), by({forHandle: '@' + a + 'oficial'}), by({forHandle: '@' + a + 'vevo'})] : [])]);
+  const l = [...new Set(r.flatMap(x => x.value || []))].filter(x => /^UC[\w-]{22}$/.test(x)).slice(0, 5); if (r.every(x => x.status === 'fulfilled')) CHOF.set(k, l);
+  return l;
+}
+// Da {id, plays} o null. Lee de 50 en 50, del más nuevo al más viejo, y para cuando aparece la canción
 async function vidChannel(s){
-  const a = flat(mainArtist(s)); if (!/^[a-z0-9]{2,}$/.test(a)) return '';
-  for (const q of [{forHandle: '@' + a}, {forUsername: a + 'VEVO'}, {forHandle: '@' + a + 'oficial'}]) {
-    const k = Object.values(q)[0];
-    if (!CHAN.has(k)) {
-      const c = ((await ytAPI('channels', {part: 'snippet,contentDetails', ...q}, ytKey())).items || [])[0], up = c && ownChannel((c.snippet || {}).title, s) && ((c.contentDetails || {}).relatedPlaylists || {}).uploads, l = [];
-      for (let n = 0, page = ''; up && n < 5; n++) {
-        const j = await ytAPI('playlistItems', {part: 'snippet', maxResults: 50, playlistId: up, ...(page ? {pageToken: page} : {})}, ytKey());
-        l.push(...(j.items || []).map(x => ({id: {videoId: ((x.snippet || {}).resourceId || {}).videoId}, snippet: {title: (x.snippet || {}).title, channelTitle: c.snippet.title}})));
-        page = j.nextPageToken; if (!page) break;
-      }
-      CHAN.set(k, l);
+  const k = nn(songName(s)), old = ytCache()[k]; if (old && old[5] && old[0]) return {id: old[0], plays: old[2]};
+  const long = id => { const d = DUR.get(id); return !s.duration || !d || (d > s.duration - 45 && d < s.duration + 150); }; // ni adelantos ni programas largos que mencionan la canción
+  const one = async ch => {
+    if (!CHAN.has(ch)) CHAN.set(ch, {items: [], page: '', n: 0}); const c = CHAN.get(ch), seen = new Set();
+    for (;;) {
+      const all = rankVideos(c.items.map(x => ({id: {videoId: x[0]}, snippet: {title: x[1], channelTitle: mainArtist(s)}})), s).filter(x => x.same && x.n > -40 && !seen.has(x.id)).slice(0, 6);
+      if (all.length) { all.forEach(x => seen.add(x.id)); const ok = await playable(all.map(x => x.id)), l = all.filter(x => long(x.id)); if (l.length) return {id: l[0].id, n: l[0].n, plays: ok.filter(long)}; }
+      if (c.n >= 8 || (c.n && !c.page)) return null;
+      const j = await ytAPI('playlistItems', {part: 'snippet', maxResults: 50, playlistId: 'UU' + ch.slice(2), ...(c.page ? {pageToken: c.page} : {})}, ytKey());
+      c.items.push(...(j.items || []).map(x => [((x.snippet || {}).resourceId || {}).videoId, (x.snippet || {}).title])); c.page = j.nextPageToken || ''; c.n++;
     }
-    const all = rankVideos(CHAN.get(k), s), v = all.find(x => x.n > -40);
-    if (v) { s.near = false; s.plays = await playable([...new Set([v, ...all.filter(x => x.same)].map(x => x.id))].slice(0, 6)); return v.id; }
-  }
-  return '';
+  };
+  const l = (await Promise.all((await channelIds(s)).map(x => one(x).catch(e => { console.warn('canal', e); return null; })))).filter(Boolean).sort((a, b) => (b.plays.length > 0) - (a.plays.length > 0) || b.n - a.n)[0];
+  if (!l) return null;
+  const c = ytCache(); if (!(c[k] && Array.isArray(c[k][4]))) { c[k] = [l.id, Date.now(), l.plays, 0, null, 1]; localStorage.setItem('ytCache', JSON.stringify(Object.fromEntries(Object.entries(c).slice(-300)))); }
+  return l;
 }
 
 // Enlaces que el usuario pegó en la versión 42
@@ -148,6 +170,7 @@ const videoAlive = id => new Promise(r => { const i = new Image(), to = setTimeo
 // Busca en YouTube otras versiones de una canción que salió de un catálogo
 async function otherVersions(s){
   const had = s.plays || []; s.more = false; const near = s.near;
+  const c = ytKey() && await vidChannel(s).catch(() => null), fresh = c ? c.plays.filter(x => x !== s.vid && !had.includes(x)) : []; if (fresh.length) { s.plays = [...had.filter(x => x !== s.vid || !s.blocked), ...fresh]; s.more = true; return; } // sin gastar búsquedas
   try { s.plays = null; await vidYouTube(s); } catch (e) { console.warn('versiones', e); }
   s.near = near; // el enlace sigue siendo el mismo
   s.plays = [...new Set([...had, ...(s.plays || [])])].filter(x => x !== s.vid || !s.blocked);
@@ -160,26 +183,29 @@ async function songVideo(s){
   let id = '', bad = [], by = '';
   // Con clave, los dos a la vez y como mucho 3 segundos y medio: si están lentos, YouTube contesta antes
   const both = s => { const a = vidAudioDB(s).catch(() => ''), w = vidWikidata(s).catch(() => ''); return Promise.race([a.then(x => x || w), new Promise(r => setTimeout(() => r(''), 3500))]); };
-  const free = ytKey() ? [['Catálogos', both]] : [['TheAudioDB', vidAudioDB], ['Wikidata', vidWikidata]], yt = ytKey() ? [['YouTube', s => vidYouTube(s).catch(async e => { const id = /se acabaron/.test(e.message) && await vidChannel(s).catch(() => ''); if (id) return id; throw e; })]] : [];
+  const chan = ytKey() && !(old && old[0] && Array.isArray(old[4])) ? vidChannel(s).catch(e => { console.warn('canal', e); return null; }) : null; // a la vez que los catálogos
+  const free = ytKey() ? [['Catálogos', both]] : [['TheAudioDB', vidAudioDB], ['Wikidata', vidWikidata]], yt = ytKey() ? [['Canal', async s => { const c = await Promise.race([chan, new Promise(r => setTimeout(r, 7000))]); if (!c) return ''; s.near = false; s.plays = c.plays; s.more = true; return c.id; }], ['YouTube', vidYouTube]] : [];
   for (const [name, f] of [...(old ? [...yt, ...free] : [...free, ...yt]), ['MusicBrainz', vidMusicBrainz]]) {
     try { id = await f(s); if (id && !await videoAlive(id)) id = ''; } catch (e) { id = ''; bad.push(name === 'YouTube' ? 'YouTube (' + e.message + ')' : name); console.warn('video', name, e); }
     if (id) { by = name; break; }
   }
-  if (id && by !== 'YouTube' && ytKey()) { s.more = true; s.plays = await playable([id]); if (!s.plays.length) { s.blocked = true; await otherVersions(s); } } // ese no se puede ver aquí: ahora sí se busca otro
+  if (by === 'Canal' && !s.plays.length) { s.blocked = true; await otherVersions(s); }
+  else if (id && by !== 'YouTube' && by !== 'Canal' && ytKey()) { s.more = true; s.plays = await playable([id]); if (!s.plays.length) { s.blocked = true; await otherVersions(s); } } // ese no se puede ver aquí: ahora sí se busca otro
   s.vid = id || 'none'; s.vidBad = bad; if (FN.song === s) drawOnline();
 }
 
 /* ---------- En la página de la canción ---------- */
+const ytOut = s => s.vid === 'none' && (s.vidBad || []).some(x => /se acabaron/.test(x));
 function ytHTML(s){
   const ok = s.vid && s.vid !== 'loading' && s.vid !== 'none', u = ok ? watchURL(s.vid) : '';
   const info = ok ? `${s.near ? '<div class="yt-msg">No vi uno que diga ser el oficial. Este es el más parecido: compruébalo con el video.</div>' : ''}<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace('https://www.', ''))}</a>`
-    : s.vid === 'none' ? `<div class="yt-msg">No encontré el enlace oficial de esta canción.${ytKey() ? '' : ' <b>En este equipo no está tu clave de Google</b>, así que solo busqué en catálogos gratis, que tienen pocas canciones. <button id="ytKeyGo">Poner la clave</button>'}${s.vidBad && s.vidBad.length ? ` No respondió: ${esc(s.vidBad.join(', '))}. <button id="ytRetry">Reintentar</button>` : ''}</div><a href="${esc(ytLink(s))}" target="_blank" rel="noopener">Buscar «${esc(s.title)}» en YouTube</a>`
+    : s.vid === 'none' ? `<div class="yt-msg">No encontré el enlace oficial de esta canción.${ytKey() ? '' : ' <b>En este equipo no está tu clave de Google</b>, así que solo busqué en catálogos gratis, que tienen pocas canciones. <button id="ytKeyGo">Poner la clave</button>'}${ytOut(s) ? ` Se acabaron las búsquedas de hoy (Google da 100 al día) y no la vi en el canal del artista. Vuelven a las ${esc(ytBack())} <button id="ytRetry">Reintentar</button>` : s.vidBad && s.vidBad.length ? ` No respondió: ${esc(s.vidBad.join(', '))}. <button id="ytRetry">Reintentar</button>` : ''}</div><a href="${esc(ytLink(s))}" target="_blank" rel="noopener">Buscar «${esc(s.title)}» en YouTube</a>`
     : '<div class="yt-msg">Buscando el enlace oficial…</div>';
   return `<div class="k">Enlace de YouTube</div>${info}<div class="row-actions" style="padding:10px 0 0">${ok ? `<button data-copy="${esc(u)}" data-ok="Enlace copiado">Copiar enlace</button>` : '<button disabled style="opacity:.45">Copiar enlace</button>'}<button data-copy="${esc(songName(s))}" data-ok="Nombre copiado">Copiar nombre</button></div>${foundHTML(s)}`;
 }
 /* Escoger a mano entre lo que salió en YouTube. Se recuerda para esa canción. */
 function foundHTML(s){
-  if (!ytKey() || !s.vid || s.vid === 'loading') return '';
+  if (!ytKey() || !s.vid || s.vid === 'loading' || ytOut(s)) return '';
   const l = s.found || [], open = s.fOpen || (s.vid === 'none' && l.length);
   if (!open) return s.vid === 'none' && s.found ? '' : `<button class="yt-pick" id="ytPick">${s.fOpen === false ? 'Buscando…' : '¿No es este? Escoger otro video'}</button>`;
   return `<div class="yt-msg" style="margin:12px 0 4px">${l.length ? 'Esto salió en YouTube. Toca el correcto:' : 'YouTube no dio otros videos.'}</div>${l.map(([id, t, c]) => `<button class="yt-opt${id === s.vid ? ' on' : ''}" data-pick="${esc(id)}"><i style="background-image:url('https://i.ytimg.com/vi/${esc(id)}/mqdefault.jpg')"></i><span><b>${esc(t)}</b>${esc(c)}</span></button>`).join('')}`;
@@ -208,7 +234,7 @@ document.addEventListener('click', e => {
 function ytKeyHTML(){
   const on = !!ytKey();
   return `<div class="group"><h3>YouTube</h3><div class="card"><button class="item" id="ytKeyBtn" style="width:100%"><span class="lbl" style="text-align:left">Clave de Google</span><span style="color:var(--muted)">${on ? 'Puesta' : 'Sin clave'}</span><span class="chev">${I.chev}</span></button></div>
-    <p class="note">Sirve para que Buscar encuentre el enlace oficial de cada canción. Es gratis, hasta 100 búsquedas al día, y se queda solo en este equipo.${on ? ` Hoy van <b>${Math.min(100, ytUsed())} de 100</b>. Solo se gasta una cuando los catálogos gratis no tienen la canción.` : ''}</p></div>`;
+    <p class="note">Sirve para que Buscar encuentre el enlace oficial de cada canción. Es gratis, hasta 100 búsquedas al día, y se queda solo en este equipo.${on ? ` Hoy van <b>${Math.min(100, ytUsed())} de 100</b>. Se cuentan de nuevo desde las ${esc(ytBack())}. Solo se gasta una cuando la canción no está en los catálogos gratis ni en el canal del artista.` : ''}</p></div>`;
 }
 function ytKeySheet(){
   const had = ytKey();
