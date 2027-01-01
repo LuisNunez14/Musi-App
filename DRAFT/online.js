@@ -237,7 +237,7 @@ function drawOnline(){
   const msg = (h, p, btn = '') => `<div class="empty" style="padding:36px 30px 20px"><h2>${h}</h2>${p}${btn}</div>`;
   if (FN.song) { // por partes, para no cortar el video
     const s = FN.song; if (!$('#fnVid') || el.dataset.cur !== s.id) { el.dataset.cur = s.id; el.innerHTML = songHTML(s); }
-    drawPreview(s); drawVideo(s); $('#fnYt').innerHTML = ytHTML(s); $('#fnLyr').innerHTML = s.lyOpen ? lyrHTML(s) : ''; $('#fnLyBtn').classList.toggle('open', !!s.lyOpen); $('#fnLyBtn').setAttribute('aria-expanded', !!s.lyOpen); drawTags(s); drawRecs(s); $('#fnLinks').innerHTML = linksHTML(); return;
+    drawFull(s); drawPreview(s); drawVideo(s); $('#fnYt').innerHTML = ytHTML(s); $('#fnLyr').innerHTML = s.lyOpen ? lyrHTML(s) : ''; $('#fnLyBtn').classList.toggle('open', !!s.lyOpen); $('#fnLyBtn').setAttribute('aria-expanded', !!s.lyOpen); drawTags(s); drawRecs(s); $('#fnLinks').innerHTML = linksHTML(); return;
   }
   el.dataset.cur = '';
   if (FN.artist) { el.innerHTML = artistHTML(FN.artist); return; }
@@ -258,7 +258,7 @@ function lyrHTML(s){
 function songHTML(s){
   return `<button class="back" id="fnBack">${I.back}${(FN.from || []).length ? 'Volver' : 'Resultados'}</button>
     <div class="pl-head fn-head">${bgArt(s.cover)}<h2>${esc(s.title)}</h2><div class="fn-artist">${esc(s.artist)}</div><div class="c">${esc([s.album, s.year, s.genre, s.duration ? fmt(s.duration) : ''].filter(Boolean).join(' · '))}</div>
-      ${likeBtn(s, true)}<div id="fnPvBox"></div>${s.cover ? `<button class="fn-img" id="fnImg">${I.image}Guardar imagen en Fotos</button>` : ''}
+      ${likeBtn(s, true)}<div id="fnFullBox"></div><div id="fnPvBox"></div>${s.cover ? `<button class="fn-img" id="fnImg">${I.image}Guardar imagen en Fotos</button>` : ''}
       ${s.page ? `<a class="fn-apple" href="${esc(s.page)}" target="_blank" rel="noopener">Ver en ${esc(s.src)}</a>` : ''}</div>
     <div class="fn-yt"><div class="k">Video</div><div id="fnVid"></div><div id="fnYt"></div></div>
     <button class="fn-lyb" id="fnLyBtn" aria-controls="fnLyr"><span>Letra</span>${I.chev}</button><div style="padding:0 16px" id="fnLyr"></div><div id="fnTags"></div><div id="fnRec"></div><div id="fnLinks"></div>`;
