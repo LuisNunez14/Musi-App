@@ -52,10 +52,12 @@ const unHTML = x => { const t = document.createElement('textarea'); t.innerHTML 
 // Cuántas de las 100 búsquedas van hoy en este equipo. El día de Google cambia a la medianoche de California
 const ytDay = () => new Date().toLocaleDateString('en-CA', {timeZone: 'America/Los_Angeles'});
 function ytUsed(){ const [d, n] = (localStorage.getItem('ytUsed') || '').split('|'); return d === ytDay() ? +n || 0 : 0; }
+function ytCheap(){ const [d, n] = (localStorage.getItem('ytCheap') || '').split('|'); return d === ytDay() ? +n || 0 : 0; } // las del canal del artista: 10,000 al día
 // A qué hora de aquí vuelven las búsquedas
 function ytBack(){ const d = ytDay(), t = new Date(); t.setMinutes(0, 0, 0); for (let i = 0; i < 26; i++) { t.setHours(t.getHours() + 1); if (t.toLocaleDateString('en-CA', {timeZone: 'America/Los_Angeles'}) !== d) break; } return t.toLocaleTimeString('es-PR', {hour: 'numeric', minute: '2-digit'}); }
 async function ytAPI(path, q, key){
-  if (path === 'search') localStorage.setItem('ytUsed', ytDay() + '|' + (ytUsed() + 1));
+  if (path === 'search') localStorage.setItem('ytUsed', ytDay() + '|' + (ytUsed() + 1)); else localStorage.setItem('ytCheap', ytDay() + '|' + (ytCheap() + 1));
+  if ($('#limBox')) setTimeout(drawLimits);
   const c = new AbortController(), to = setTimeout(() => c.abort(), 9000);
   try {
     const r = await fetch('https://www.googleapis.com/youtube/v3/' + path + '?' + new URLSearchParams({...q, key}), {signal: c.signal, credentials: 'omit', referrerPolicy: 'strict-origin-when-cross-origin'});
@@ -230,11 +232,26 @@ document.addEventListener('click', e => {
   else if (b) pickVideo(FN.song, b.dataset.pick);
 });
 
+/* ---------- Límites del día ---------- */
+function limitsHTML(){
+  const n = Math.min(100, ytUsed()), c = Math.min(10000, ytCheap()), num = x => x.toLocaleString('en-US');
+  const bar = (name, v, max, txt) => { const p = v / max; return `<div class="lim"><div class="lim-t"><b>${name}</b><span>${num(v)} de ${num(max)}</span></div><div class="lim-b" role="progressbar" aria-label="${name}" aria-valuemin="0" aria-valuemax="${max}" aria-valuenow="${v}"><i class="${p >= .9 ? 'hi' : p >= .7 ? 'mid' : ''}" style="width:${v ? Math.max(2, p * 100) : 0}%"></i></div><div class="lim-n">${txt}</div></div>`; };
+  return bar('Búsquedas en YouTube', n, 100, n >= 100 ? `Se acabaron por hoy. Vuelven a las <b>${esc(ytBack())}</b>` : `Te quedan <b>${100 - n}</b>. Se reinician a las <b>${esc(ytBack())}</b>`)
+    + bar('Consultas al canal del artista', c, 10000, 'Musi las usa primero, para gastar menos búsquedas.')
+    + '<p class="note">Solo cuenta lo que se usa en este equipo. El límite es de tu clave, así que lo que gastes en otro equipo también se resta. Ver la lista de resultados no gasta nada.</p>';
+}
+function drawLimits(){ const b = $('#limBox'); if (b) b.innerHTML = limitsHTML(); }
+function limitsSheet(){
+  const on = !!ytKey();
+  sheet(`<h4>Límites de hoy</h4>${on ? `<div id="limBox">${limitsHTML()}</div>` : '<div class="note" style="margin:0 4px 14px">En este equipo no está tu clave de Google, así que Musi no gasta búsquedas de YouTube.</div>'}<div class="bar" style="margin-top:14px"><button class="btn" id="limOk">Cerrar</button></div>`, el => { el.querySelector('#limOk').onclick = closeSheet; });
+}
+document.addEventListener('click', e => { if (e.target.closest('#limBtn, #limSet')) limitsSheet(); });
+
 /* ---------- Ajustes ---------- */
 function ytKeyHTML(){
   const on = !!ytKey();
-  return `<div class="group"><h3>YouTube</h3><div class="card"><button class="item" id="ytKeyBtn" style="width:100%"><span class="lbl" style="text-align:left">Clave de Google</span><span style="color:var(--muted)">${on ? 'Puesta' : 'Sin clave'}</span><span class="chev">${I.chev}</span></button></div>
-    <p class="note">Sirve para que Buscar encuentre el enlace oficial de cada canción. Es gratis, hasta 100 búsquedas al día, y se queda solo en este equipo.${on ? ` Hoy van <b>${Math.min(100, ytUsed())} de 100</b>. Se cuentan de nuevo desde las ${esc(ytBack())}. Solo se gasta una cuando la canción no está en los catálogos gratis ni en el canal del artista.` : ''}</p></div>`;
+  return `<div class="group"><h3>YouTube</h3><div class="card"><button class="item" id="ytKeyBtn" style="width:100%"><span class="lbl" style="text-align:left">Clave de Google</span><span style="color:var(--muted)">${on ? 'Puesta' : 'Sin clave'}</span><span class="chev">${I.chev}</span></button>${on ? `<button class="item" id="limSet" style="width:100%"><span class="lbl" style="text-align:left">Límites de hoy</span><span style="color:var(--muted)">${Math.min(100, ytUsed())} de 100</span><span class="chev">${I.chev}</span></button>` : ''}</div>
+    <p class="note">Sirve para que Buscar encuentre el enlace oficial de cada canción. Es gratis, hasta 100 búsquedas al día, y se queda solo en este equipo.${on ? ' Solo se gasta una cuando la canción no está en los catálogos gratis ni en el canal del artista.' : ''}</p></div>`;
 }
 function ytKeySheet(){
   const had = ytKey();
