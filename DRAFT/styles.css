@@ -376,3 +376,7 @@ html.full .mini,html.full .selbar{bottom:auto;top:calc(var(--H) - var(--tab-h) -
   .vd-box.big{height:var(--H,100vh);--long:min(var(--H,100vh) - var(--safe-t) - var(--safe-b) - 50px,177.78vw)}
   .vd-box.big iframe{top:calc((var(--H,100vh) + var(--safe-t) - var(--safe-b) + 50px)/2);width:var(--long);height:calc(var(--long)*.5625);transform:translate(-50%,-50%) rotate(90deg)}
 }
+
+/* v46: ocultar la barra de la canción (con la "x", o sola mientras hay un video puesto) */
+.mini.off,body:has(#vdBox iframe) .mini{display:none}
+.mini-x{width:34px;color:var(--muted);font-size:16px;flex-shrink:0}
