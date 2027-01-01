@@ -413,3 +413,7 @@ html.full .mini,html.full .selbar{bottom:auto;top:calc(var(--H) - var(--tab-h) -
 .yt-opt i{width:96px;aspect-ratio:16/9;border-radius:7px;background:#000 center/cover;flex-shrink:0}
 .yt-opt span{min-width:0;font-size:12.5px;color:var(--muted);line-height:1.3}
 .yt-opt b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14px;font-weight:600;color:var(--text)}
+
+/* v53: etiquetas de tema */
+.tg .chip,.tg-all .chip{color:var(--accent);font-size:14.5px;padding:9px 15px}
+.tg-all{display:flex;flex-wrap:wrap;gap:8px;padding:8px 16px 12px}
