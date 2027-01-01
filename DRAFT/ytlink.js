@@ -1,5 +1,5 @@
 /* Enlace exacto del video (youtube.com/watch?v=…) de una canción buscada.
-   YouTube solo deja buscar con una clave, así que sale de catálogos abiertos (TheAudioDB, Wikidata, MusicBrainz).
+   Con la clave gratis de Google del usuario (Ajustes → YouTube) se busca en YouTube. Sin clave, o si falla, sale de catálogos abiertos (TheAudioDB, Wikidata, MusicBrainz).
    Si ninguno lo tiene, se dice. Nunca se copia un enlace de búsqueda como si fuera el video. */
 'use strict';
 
@@ -46,6 +46,39 @@ async function vidMusicBrainz(s){
   }
   return '';
 }
+/* ---------- YouTube con la clave del usuario ---------- */
+const ytKey = () => (localStorage.getItem('ytKey') || '').trim(); // solo en este equipo: no va en la copia de seguridad ni en el código
+const unHTML = x => { const t = document.createElement('textarea'); t.innerHTML = String(x || ''); return t.value; };
+async function ytAPI(path, q, key){
+  const c = new AbortController(), to = setTimeout(() => c.abort(), 9000);
+  try {
+    const r = await fetch('https://www.googleapis.com/youtube/v3/' + path + '?' + new URLSearchParams({...q, key}), {signal: c.signal, credentials: 'omit', referrerPolicy: 'strict-origin-when-cross-origin'});
+    const j = await r.json().catch(() => ({})); if (r.ok) return j;
+    const e = j.error || {}, why = [...(e.errors || []), ...(e.details || [])].map(x => x.reason).join(' ');
+    throw new Error(/quota|rateLimit|RATE_LIMIT/i.test(why) || r.status === 429 ? 'se acabaron las búsquedas de hoy' : /API_KEY_INVALID|keyInvalid/.test(why) || /API key not valid/i.test(e.message) ? 'la clave no es válida' : /REFERR?ER|ipRefererBlocked/i.test(why) ? 'la clave no permite esta página' : /SERVICE_DISABLED|accessNotConfigured|API_KEY_SERVICE_BLOCKED/.test(why) ? 'falta activar YouTube Data API v3 para la clave' : 'error ' + r.status);
+  } catch (e) { throw e.name === 'AbortError' || e instanceof TypeError ? new Error('no respondió') : e; }
+  finally { clearTimeout(to); }
+}
+// Elige el video oficial: canal del artista primero; fuera las versiones que no se pidieron
+const OTHER = /\b(lyrics?|letra|cover|karaoke|instrumental|remix|en vivo|live|acustic[ao]|acoustic|slowed|sped up|nightcore|8d|reaccion|reaction|tutorial|piano|guitar|guitarra|1 hora|1 hour|teaser|trailer|behind the scenes|detras de camaras)\b/g;
+function pickOfficial(items, s){
+  const flat = x => nn(x).replace(/ /g, ''), a = flat(mainArtist(s)), t = nn(baseTitle(s)), asked = nn(s.title);
+  return items.map((x, i) => {
+    const sn = x.snippet || {}, title = nn(unHTML(sn.title)), ch = flat(unHTML(sn.channelTitle)), own = !!a && [a, a + 'vevo', a + 'topic', a + 'oficial', a + 'official', a + 'music', a + 'musica', a + 'tv'].includes(ch);
+    if (!VID_ID.test((x.id || {}).videoId || '') || !t || !(' ' + title + ' ').includes(' ' + t + ' ') || !(own || (a && title.replace(/ /g, '').includes(a)))) return null;
+    const extra = (title.match(OTHER) || []).filter(w => !asked.includes(w)).length, missing = (asked.match(OTHER) || []).filter(w => !title.includes(w)).length;
+    return {id: x.id.videoId, n: (own ? 40 : 0) + (/\b(official|oficial)\b/.test(title) ? 20 : 0) + (ch.endsWith('topic') ? -15 : 0) - extra * 45 - missing * 20 - i * 2};
+  }).filter(x => x && x.n > -40).sort((x, y) => y.n - x.n)[0] || null;
+}
+function ytCache(){ try { const c = JSON.parse(localStorage.getItem('ytCache') || '{}'), old = Date.now() - 25 * 864e5; return Object.fromEntries(Object.entries(c).filter(([, v]) => Array.isArray(v) && v[1] > old)); } catch { return {}; } }
+async function vidYouTube(s){
+  const k = nn(songName(s)), c = ytCache(); if (c[k]) return c[k][0];
+  const j = await ytAPI('search', {part: 'snippet', type: 'video', maxResults: 15, q: songName({artist: s.artist, title: s.title})}, ytKey());
+  const v = pickOfficial(j.items || [], s); if (!v) return '';
+  c[k] = [v.id, Date.now()]; localStorage.setItem('ytCache', JSON.stringify(Object.fromEntries(Object.entries(c).slice(-300)))); // para no gastar otra búsqueda
+  return v.id;
+}
+
 // Enlaces que el usuario pegó en la versión 42
 function picked(s){ try { const id = JSON.parse(localStorage.getItem('ytPicks') || '{}')[nn(songName(s))]; return VID_ID.test(id || '') ? id : ''; } catch { return ''; } }
 const watchURL = id => 'https://www.youtube.com/watch?v=' + id;
@@ -55,8 +88,8 @@ async function songVideo(s){
   const mine = picked(s); if (mine) { s.vid = mine; return; }
   s.vid = 'loading';
   let id = '', bad = [];
-  for (const [name, f] of [['TheAudioDB', vidAudioDB], ['Wikidata', vidWikidata], ['MusicBrainz', vidMusicBrainz]]) {
-    try { id = await f(s); if (id && !await videoAlive(id)) id = ''; } catch (e) { id = ''; bad.push(name); console.warn('video', name, e); }
+  for (const [name, f] of [...(ytKey() ? [['YouTube', vidYouTube]] : []), ['TheAudioDB', vidAudioDB], ['Wikidata', vidWikidata], ['MusicBrainz', vidMusicBrainz]]) {
+    try { id = await f(s); if (id && !await videoAlive(id)) id = ''; } catch (e) { id = ''; bad.push(name === 'YouTube' ? 'YouTube (' + e.message + ')' : name); console.warn('video', name, e); }
     if (id) break;
   }
   s.vid = id || 'none'; s.vidBad = bad; if (FN.song === s) drawOnline();
@@ -71,3 +104,29 @@ function ytHTML(s){
   return `<div class="k">Enlace de YouTube</div>${info}<div class="row-actions" style="padding:10px 0 0">${ok ? `<button data-copy="${esc(u)}" data-ok="Enlace copiado">Copiar enlace</button>` : '<button disabled style="opacity:.45">Copiar enlace</button>'}<button data-copy="${esc(songName(s))}" data-ok="Nombre copiado">Copiar nombre</button></div>`;
 }
 document.addEventListener('click', e => { if (S.tab === 'online' && FN.song && e.target.closest('#ytRetry')) { songVideo(FN.song); drawOnline(); } });
+
+/* ---------- Ajustes ---------- */
+function ytKeyHTML(){
+  const on = !!ytKey();
+  return `<div class="group"><h3>YouTube</h3><div class="card"><button class="item" id="ytKeyBtn" style="width:100%"><span class="lbl" style="text-align:left">Clave de Google</span><span style="color:var(--muted)">${on ? 'Puesta' : 'Sin clave'}</span><span class="chev">${I.chev}</span></button></div>
+    <p class="note">Sirve para que Buscar encuentre el enlace oficial de cada canción. Es gratis, hasta 100 búsquedas al día, y se queda solo en este equipo.</p></div>`;
+}
+function ytKeySheet(){
+  const had = ytKey();
+  sheet(`<h4>Clave de Google</h4><div class="note" style="margin:0 0 12px">${had ? 'Ya hay una clave puesta. Pega otra si quieres cambiarla.' : 'Pega aquí la clave que creaste en Google.'}</div>
+    <div class="lk-row"><input class="field" id="ykIn" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Clave"><button class="btn" id="ykPaste">Pegar</button></div>
+    <div class="note" id="ykMsg" style="margin:0 0 12px;min-height:18px"></div>
+    <div class="bar">${had ? '<button class="btn danger" id="ykDel">Quitar</button>' : '<button class="btn" id="ykNo">Cancelar</button>'}<button class="btn accent" id="ykOk">Probar y guardar</button></div>`, el => {
+    const q = x => el.querySelector(x), say = m => { if (q('#ykMsg')) q('#ykMsg').textContent = m; };
+    if (q('#ykNo')) q('#ykNo').onclick = closeSheet;
+    if (q('#ykDel')) q('#ykDel').onclick = () => { localStorage.removeItem('ytKey'); closeSheet(); render(); toast('Clave quitada'); };
+    q('#ykPaste').onclick = async () => { const inp = q('#ykIn'); let v = null; try { v = await navigator.clipboard.readText(); } catch {} if (!inp.isConnected) return; if (v && v.trim()) { inp.value = v.trim(); say(''); } else { say('No se pudo leer lo copiado. Mantén el dedo en la casilla y toca Pegar.'); inp.focus(); } };
+    q('#ykOk').onclick = async () => {
+      const b = q('#ykOk'), k = (q('#ykIn').value.match(/[\w.-]{30,}/) || [''])[0]; if (!k) return say('Eso no parece una clave de Google.');
+      b.disabled = true; say('Probando la clave…');
+      try { await ytAPI('videos', {part: 'id', id: 'jNQXAC9IVRw'}, k); } catch (e) { b.disabled = false; return say('No funcionó: ' + e.message + '.'); }
+      localStorage.setItem('ytKey', k); FN.items.forEach(x => { x.vid = null; }); if (!b.isConnected) return; closeSheet(); render(); toast('Clave guardada');
+    };
+  });
+}
+document.addEventListener('click', e => { if (S.tab === 'settings' && e.target.closest('#ytKeyBtn')) ytKeySheet(); });
