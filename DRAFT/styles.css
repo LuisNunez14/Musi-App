@@ -417,3 +417,12 @@ html.full .mini,html.full .selbar{bottom:auto;top:calc(var(--H) - var(--tab-h) -
 /* v53: etiquetas de tema */
 .tg .chip,.tg-all .chip{color:var(--accent);font-size:14.5px;padding:9px 15px}
 .tg-all{display:flex;flex-wrap:wrap;gap:8px;padding:8px 16px 12px}
+
+/* v55: límites del día */
+.lim{background:var(--bg3);border-radius:14px;padding:13px 14px;margin:0 0 10px}
+.lim-t{display:flex;justify-content:space-between;gap:10px;font-size:15px}
+.lim-t span{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.lim-b{height:10px;border-radius:99px;background:rgba(128,128,140,.28);overflow:hidden;margin:10px 0 9px}
+.lim-b i{display:block;height:100%;border-radius:99px;background:#34c77b;transition:width .3s}
+.lim-b i.mid{background:#f5a623}.lim-b i.hi{background:#ff4d4f}
+.lim-n{font-size:13px;color:var(--muted)}.lim-n b{color:var(--text)}
