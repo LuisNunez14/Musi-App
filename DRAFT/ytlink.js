@@ -48,7 +48,7 @@ async function vidMusicBrainz(s){
 }
 /* ---------- YouTube con la clave del usuario ---------- */
 const ytKey = () => (localStorage.getItem('ytKey') || '').trim(); // solo en este equipo: no va en la copia de seguridad ni en el código
-const unHTML = x => { const t = document.createElement('textarea'); t.innerHTML = String(x || ''); return t.value; };
+const unHTML = x => { if (!String(x || '').includes('&')) return String(x || ''); const t = document.createElement('textarea'); t.innerHTML = String(x || ''); return t.value; };
 // Cuántas de las 100 búsquedas van hoy en este equipo. El día de Google cambia a la medianoche de California
 const ytDay = () => new Date().toLocaleDateString('en-CA', {timeZone: 'America/Los_Angeles'});
 function ytUsed(){ const [d, n] = (localStorage.getItem('ytUsed') || '').split('|'); return d === ytDay() ? +n || 0 : 0; }
@@ -83,13 +83,14 @@ function hasTitle(title, t){ // palabras seguidas, o las mismas letras empezando
   for (let i = 0; i < w.length; i++) for (let j = i, x = ''; j < w.length && x.length < g.length; j++) { x += w[j]; if (x === g) return true; }
   const join = x => x.split(' ').filter(y => !/^(y|and|e|de|the|el|la)$/.test(y)).join(' '), jt = join(t); return jt.includes(' ') && (' ' + join(title) + ' ').includes(' ' + jt + ' ');
 }
-function rankVideos(items, s){
+// order: en una búsqueda los primeros valen más. En un canal da igual el lugar: solo es la fecha
+function rankVideos(items, s, order = 2){
   const a = flat(mainArtist(s)), t = plainTitle(s), asked = nn(s.title);
   return items.map((x, i) => {
     const sn = x.snippet || {}, title = nn(unHTML(sn.title)), ch = flat(unHTML(sn.channelTitle)), own = ownChannel(unHTML(sn.channelTitle), s);
     if (!VID_ID.test((x.id || {}).videoId || '') || !t || !hasTitle(title, t) || !(own || (a && title.replace(/ /g, '').includes(a)))) return null;
     const more = (title.match(OTHER) || []).filter(w => !asked.includes(w)), extra = more.length, missing = (asked.match(OTHER) || []).filter(w => !title.includes(w)).length;
-    return {id: x.id.videoId, n: (own ? 40 : 0) + (/\b(official|oficial)\b/.test(title) ? 20 : 0) + (ch.endsWith('topic') ? -15 : 0) - extra * 45 - missing * 20 - i * 2, same: !missing && more.every(w => SOFT.test(w))};
+    return {id: x.id.videoId, n: (own ? 40 : 0) + (/\b(official|oficial)\b/.test(title) ? 20 : 0) + (ch.endsWith('topic') ? -15 : 0) - extra * 45 - missing * 20 - i * order, same: !missing && more.every(w => SOFT.test(w))};
   }).filter(Boolean).sort((x, y) => y.n - x.n);
 }
 // Si ninguno cumple del todo, el más parecido: casi todas las palabras del título y el artista. Se avisa en la pantalla (s.near)
@@ -173,7 +174,7 @@ async function channelIds(s, slow){
   if (!bad) CHOF.set(ck, 1);
   return chanBook()[k] || [];
 }
-const chanItems = ([ch, topic], s) => ((CHAN.get(ch) || {}).items || []).map(x => ({id: {videoId: x[0]}, snippet: {title: x[1], channelTitle: mainArtist(s) + (topic ? ' - Topic' : '')}}));
+const chanItems = ([ch, topic], s, pos = 0) => ((CHAN.get(ch) || {}).items || []).slice(pos).map(x => ({id: {videoId: x[0]}, snippet: {title: x[1], channelTitle: mainArtist(s) + (topic ? ' - Topic' : '')}}));
 // Lee 50 videos más de un canal. Da false si no hay más
 async function chanPage(ch){
   if (!CHAN.has(ch)) CHAN.set(ch, {items: [], page: '', n: 0}); const c = CHAN.get(ch); if (c.n >= 20 || (c.n && !c.page)) return false;
@@ -207,7 +208,7 @@ async function inChannels(s, look, all = new Map()){
     const l = []; for (const q of slow ? who : []) l.push([q, await channelIds(q, true).catch(() => [])]); // MusicBrainz pide ir de uno en uno
     if (!slow) l.push(...await Promise.all(who.map(async q => [q, await channelIds(q).catch(() => [])])));
     const src = l.flatMap(([q, cs]) => cs.map(c => ({q, c}))).filter(({c}) => !tried.has(c[0]) && tried.add(c[0])).sort((a, b) => b.c[1] - a.c[1])
-      .map(({q, c}) => { chans.set(c[0], c); const items = () => chanItems(c, q); all.set(c[0], items); return {q, items, more: () => chanPage(c[0])}; });
+      .map(({q, c}) => { chans.set(c[0], c); const items = (pos = 0) => chanItems(c, q, pos); all.set(c[0], items); return {q, items, more: () => chanPage(c[0])}; });
     return src.length ? look(src) : null;
   };
   let r = await go(); if (r) return r;
@@ -215,8 +216,9 @@ async function inChannels(s, look, all = new Map()){
   if (r = await go(true)) return r;
   const items = (await Promise.all([...chans.values()].filter(c => !c[1]).slice(0, 3).map(c => chanLists(c[0]).catch(e => { console.warn('listas', e); return []; })))).flat(); if (!items.length) return null;
   all.set('listas', () => items); who.forEach(q => learnChans(items, q));
-  return await look(who.map(q => ({q, items: () => items, more: async () => false}))) || go();
+  return await look(who.map(q => ({q, items: (pos = 0) => items.slice(pos), more: async () => false}))) || go();
 }
+const rest0 = () => new Promise(r => setTimeout(r)); // deja que la pantalla se dibuje
 // En el canal del otro artista puede haber otra canción del mismo nombre: tiene que nombrar al artista o durar lo mismo
 const sureSong = (id, {q, items}, s) => q === s || (s.duration && DUR.get(id) && Math.abs(DUR.get(id) - s.duration) < 20) || items().some(x => x.id.videoId === id && flat(unHTML(x.snippet.title)).includes(flat(mainArtist(s))));
 // Da {id, plays} o null. Lee de 50 en 50, del más nuevo al más viejo, y para cuando aparece la canción
@@ -224,17 +226,18 @@ async function vidChannel(s){
   const k = nn(songName(s)), old = ytCache()[k]; if (old && old[5] && old[0]) return {id: old[0], plays: old[2]};
   const long = id => { const d = DUR.get(id); return !s.duration || !d || (d > s.duration - 45 && d < s.duration + 150); }; // ni adelantos ni programas largos que mencionan la canción
   const one = async src => {
-    const seen = new Set(), good = id => long(id) && sureSong(id, src, s);
+    let pos = 0; const seen = new Set(), good = id => long(id) && sureSong(id, src, s);
     for (;;) {
-      const all = rankVideos(src.items(), src.q).filter(x => x.same && x.n > -40 && !seen.has(x.id)).slice(0, 6);
-      if (all.length) { all.forEach(x => seen.add(x.id)); const ok = await playable(all.map(x => x.id)), l = all.filter(x => good(x.id)); if (l.length) return {id: l[0].id, n: l[0].n, plays: ok.filter(good)}; continue; }
+      const from = src.items(pos); pos += from.length; // solo lo nuevo: releer todo cada vez trababa la pantalla
+      const all = rankVideos(from, src.q, .01).filter(x => x.same && x.n > -40 && !seen.has(x.id));
+      for (let i = 0; i < all.length; i += 6) { const a = all.slice(i, i + 6); a.forEach(x => seen.add(x.id)); const ok = await playable(a.map(x => x.id)), l = a.filter(x => good(x.id)); if (l.length) return {id: l[0].id, n: l[0].n, plays: ok.filter(good)}; }
       if (!await src.more()) return null;
     }
   };
   s.chanBad = ''; s.chanWhy = ''; const seenAll = new Map();
   const l = await inChannels(s, async src => (await Promise.all(src.map(x => one(x).catch(e => { console.warn('canal', e); s.chanBad = e.message; return null; })))).filter(Boolean).sort((a, b) => (b.plays.length > 0) - (a.plays.length > 0) || b.n - a.n)[0] || null, seenAll);
   if (!l) { // se enseña en la pantalla, para saber qué falló, y lo que se parezca queda para escoger a mano
-    const rows = [...new Map([...seenAll.values()].flatMap(f => f()).map(x => [x.id.videoId, x])).values()], t = plainTitle(s), like = rows.filter(x => VID_ID.test(x.id.videoId || '') && hasTitle(nn(unHTML(x.snippet.title)), t)).slice(0, 10);
+    await rest0(); const rows = [...new Map([...seenAll.values()].flatMap(f => f()).map(x => [x.id.videoId, x])).values()], t = plainTitle(s), like = rows.filter(x => VID_ID.test(x.id.videoId || '') && hasTitle(nn(unHTML(x.snippet.title)), t)).slice(0, 10);
     const names = [mainArtist(s), ...(s.co || []).map(x => x.artist)].join(' y ');
     s.chanWhy = s.chanBad ? `YouTube no dejó ver el canal del artista: ${s.chanBad}.` : !rows.length ? `No encontré el canal de ${names}.` : `Revisé ${rows.length} videos de ${names}${seenAll.has('listas') ? ', también sus listas,' : ''} y ${like.length ? 'solo vi otras versiones.' : 'no estaba.'}`;
     if (like.length && !s.found) s.found = like.map(x => [x.id.videoId, unHTML(x.snippet.title), unHTML(x.snippet.channelTitle)]);

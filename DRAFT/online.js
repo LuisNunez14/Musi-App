@@ -231,7 +231,14 @@ function renderOnline(){
   drawOnline();
 }
 const bgArt = (u, cls = 'art') => u ? `<div class="${cls}" style="background-image:url('${esc(u.replace(/['"()\\\s]/g, encodeURIComponent))}')"></div>` : `<div class="${cls}">${I.music}</div>`;
+// Si algo falla al dibujar, se dice y se puede volver: nunca la pantalla vacía
 function drawOnline(){
+  try { paintOnline(); } catch (e) {
+    console.error('buscar', e); const el = $('#fnRes'); if (!el) return; el.dataset.cur = '';
+    el.innerHTML = `<div class="empty" style="padding:36px 30px 20px"><h2>No se pudo mostrar</h2>Vuelve a Buscar e inténtalo otra vez.<br><button id="fnHome">Volver a Buscar</button><div class="note" style="margin-top:16px">${esc(e.message)}</div></div>`;
+  }
+}
+function paintOnline(){
   const el = $('#fnRes'); if (S.tab !== 'online' || !el) return;
   $('#fnForm').classList.toggle('hidden', !!(FN.song || FN.artist));
   const msg = (h, p, btn = '') => `<div class="empty" style="padding:36px 30px 20px"><h2>${h}</h2>${p}${btn}</div>`;
@@ -267,7 +274,7 @@ function songHTML(s){
 function findSong(id){ const c = FN.song, rc = c && c.recs; return [...(c ? [c] : []), ...(rc ? [...rc.own || [], ...rc.like || []] : c ? [] : FN.artist ? FN.artist.songs : FN.items)].find(x => String(x.id) === id); }
 function showSong(s){
   FN.artist = null; FN.song = s; if (!s.vid || s.vid === 'none' || s.redo) songVideo(s); // redo: estaba bloqueado, quizá por el Wi-Fi de ese momento
-  drawOnline(); $('#view').scrollTop = 0;
+  $('#view').scrollTop = 0; drawOnline();
   if (s.cover) songImage(s);
   findPreview(s); songRecs(s); songGenre(s);
   if (!s.ly || s.ly === 'error') songLyrics(s);
@@ -286,6 +293,7 @@ document.addEventListener('click', async e => {
   const t = e.target;
   if (t.closest('#findOnline')) return openOnline(S.query.trim());
   if (S.tab !== 'online' || t.closest('[data-like], [data-play]')) return;
+  if (t.closest('#fnHome')) { Object.assign(FN, {song: null, artist: null, from: []}); render(); return; }
   if (t.closest('#fnBack')) { // vuelve a la canción o al artista de antes
     const b = (FN.from || []).pop(); if (b && b.likes) { FN.song = FN.artist = null; S.tab = 'likes'; render(); $('#view').scrollTop = b.y; return; }
     FN.song = b && b.s || null; FN.artist = b && b.a || null; drawOnline(); $('#view').scrollTop = b ? b.y : FN.scroll || 0; return;

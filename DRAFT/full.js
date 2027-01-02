@@ -7,6 +7,8 @@ const FULL = { busy: null };
 const mineTrack = s => likeFinder()(likes().find(x => recKey(x) === recKey(s)) || s);
 function audCache(){ try { const c = JSON.parse(localStorage.getItem('ytAud') || '{}'), old = Date.now() - 25 * 864e5; return Object.fromEntries(Object.entries(c).filter(([, v]) => Array.isArray(v) && v[1] > old)); } catch { return {}; } }
 function keepAud(s, ids){ const c = audCache(), k = nn(songName(s)); delete c[k]; c[k] = [ids, Date.now()]; try { localStorage.setItem('ytAud', JSON.stringify(Object.fromEntries(Object.entries(c).slice(-300)))); } catch {} }
+// v63 encuentra más: lo que antes quedó como "no hay audio" se vuelve a mirar una vez
+try { if (localStorage.getItem('ytAudV') !== '63') { localStorage.setItem('ytAud', JSON.stringify(Object.fromEntries(Object.entries(audCache()).filter(([, v]) => v[0].length)))); localStorage.setItem('ytAudV', '63'); } } catch {}
 // Primero la del canal "- Topic" (solo la portada), luego "Official Audio", luego la que enseña la letra
 function audioIds(items, s){
   const asked = nn(s.title), t = plainTitle(s);
@@ -23,10 +25,10 @@ async function sameLength(ids, s){
 }
 async function audioChannel(s){
   const one = async src => {
-    const seen = new Set();
+    let pos = 0;
     for (;;) {
-      const ids = audioIds(src.items(), src.q).filter(x => !seen.has(x)).slice(0, 6);
-      if (ids.length) { ids.forEach(x => seen.add(x)); const ok = (await sameLength(ids, s)).filter(x => sureSong(x, src, s)); if (ok.length) return ok; continue; }
+      const from = src.items(pos); pos += from.length; const ids = audioIds(from, src.q);
+      for (let i = 0; i < ids.length; i += 6) { const ok = (await sameLength(ids.slice(i, i + 6), s)).filter(x => sureSong(x, src, s)); if (ok.length) return ok; }
       if (!await src.more()) return [];
     }
   };
@@ -65,7 +67,7 @@ async function playFull(s){
     s.aud = ids; if (s.vid === 'none') { s.vid = ids[0]; s.near = true; }
     s.plays = [...ids, ...l.filter(x => !ids.includes(x))]; s.pi = 0;
   }
-  drawOnline(); drawVideo(s, true); playVideo(); const b = $('#vdBox'); if (b) b.scrollIntoView({block: 'center', behavior: 'smooth'});
+  drawOnline(); drawVideo(s, true); playVideo(); const b = $('#vdBox'); if (b) { const v = $('#view'), r = b.getBoundingClientRect(), o = v.getBoundingClientRect(); v.scrollTo({top: Math.max(0, v.scrollTop + r.top - o.top - (o.height - r.height) / 2), behavior: 'smooth'}); } // mueve solo la lista, no la página entera
 }
 // ▶ sobre la foto, en las listas de Buscar: abre la canción y la pone de una vez
 const playArt = s => ytKey() ? `<button class="art-play" data-play="${esc(s.id)}" aria-label="Escuchar ${esc(s.title)}">${bgArt(s.thumb)}<i>${I.play}</i></button>` : bgArt(s.thumb);
