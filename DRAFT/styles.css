@@ -468,3 +468,7 @@ html.full .mini-up{bottom:auto;top:calc(var(--H) - var(--tab-h) - var(--tab-pad)
 /* v65: actualizar los MP3 con los datos de Me gustan */
 .sy-was{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}.sy-why{font-size:12px;color:#ffb340;margin-top:2px}
 .sy-bar{position:sticky;bottom:0;background:var(--bg2);padding-top:10px}.sy-bar .btn:disabled{opacity:.4}
+
+/* v69: los 30 segundos suenan desde la foto de la lista */
+.art-play.on i{background:rgba(0,0,0,.55);box-shadow:inset 0 0 0 2px var(--accent)}
+.pv-wait{width:18px;height:18px;border-radius:50%;border:2.5px solid rgba(255,255,255,.35);border-top-color:#fff;animation:pvw .8s linear infinite}@keyframes pvw{to{transform:rotate(360deg)}}
