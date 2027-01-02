@@ -21,7 +21,7 @@ function iaQuery(q, tag){
 async function iaAlbums(q, tag, page){
   const p = new URLSearchParams({q: iaQuery(q, tag), rows: FR_PAGE, page, output: 'json'}); for (const f of ['identifier', 'title', 'creator', 'licenseurl', 'year']) p.append('fl[]', f); p.append('sort[]', 'downloads desc');
   const r = (await getJSON(IA + 'advancedsearch.php?' + p)).response; if (!r || !Array.isArray(r.docs)) throw new Error('respuesta rara');
-  return {more: r.numFound > page * FR_PAGE, albums: r.docs.filter(d => d.identifier && ccName(iaOne(d.licenseurl))).map(d => ({id: String(d.identifier), title: iaOne(d.title) || String(d.identifier), artist: iaOne(d.creator), year: iaOne(d.year), lic: ccName(iaOne(d.licenseurl)), page: IA + 'details/' + encodeURIComponent(d.identifier), thumb: IA + 'services/img/' + encodeURIComponent(d.identifier)}))};
+  return {more: r.numFound > page * FR_PAGE, albums: r.docs.filter(d => d.identifier && ccName(iaOne(d.licenseurl))).map(d => ({id: String(d.identifier), title: iaOne(d.title).replace(/\s*\[[^\]]*\d[^\]]*\]\s*/g, ' ').trim() || iaOne(d.title) || String(d.identifier), artist: iaOne(d.creator), year: iaOne(d.year), lic: ccName(iaOne(d.licenseurl)), page: IA + 'details/' + encodeURIComponent(d.identifier), thumb: IA + 'services/img/' + encodeURIComponent(d.identifier)}))};
 }
 // Canciones de un disco. Cada una suele venir en varias calidades: queda la mejor que no pese de más
 function iaSongs(al, m){
@@ -38,7 +38,7 @@ function iaSongs(al, m){
 }
 // La portada del disco. La miniatura del sitio sirve si no hay otra
 function iaCover(m){
-  const l = (m.files || []).filter(f => /\.(jpe?g|png)$/i.test(f.name || '') && f.private !== 'true' && (+f.size || 0) < 8e6 && !/_thumb\./i.test(f.name) && !/spectrogram/i.test(f.name + f.format));
+  const l = (m.files || []).filter(f => /\.(jpe?g|png)$/i.test(f.name || '') && f.private !== 'true' && (+f.size || 0) < 8e6 && !/_thumb\./i.test(f.name) && !/spectrogram/i.test(f.name + f.format) && !/\.(mp3|flac|wav|ogg|aiff?)$/i.test(f.original || '')); // el sitio también guarda dibujos del sonido
   const n = f => (/cover|front|folder|portada|caratula/i.test(f.name) ? 2 : 0) - (/back|inlay|tray|label|contra/i.test(f.name) ? 3 : 0) + (f.source === 'original' ? 1 : 0);
   return [...l.sort((a, b) => n(b) - n(a)).slice(0, 1).map(f => f.name), ...(m.files || []).some(f => f.name === '__ia_thumb.jpg') ? ['__ia_thumb.jpg'] : []];
 }
@@ -134,7 +134,7 @@ function renderFree(){
 }
 function albumHTML(a){
   const l = a.open ? a.songs : a.songs.slice(0, 4), n = a.songs.length;
-  return `<div class="fr-al"><div class="fr-h"><b>${esc(a.title)}</b><a href="${esc(a.page)}" target="_blank" rel="noopener noreferrer">${esc([a.artist, a.year, a.lic].filter(Boolean).join(' · '))}</a></div><ul class="list">${l.map(s => `<li class="track">${freeArt(s)}<div class="meta"><div class="txt"><div class="t">${esc(s.title)}</div><div class="a">${esc(s.artist || 'Artista desconocido')}</div></div><span class="dur">${s.duration ? fmt(s.duration) : ''}</span>${freeBtn(s)}</div></li>`).join('')}</ul>${n > l.length ? `<button class="fr-all" data-frall="${esc(a.id)}">Ver las ${n} canciones</button>` : ''}</div>`;
+  return `<div class="fr-al"><div class="fr-h"><b>${esc(a.title)}</b><a href="${esc(a.page)}" target="_blank" rel="noopener noreferrer">${esc([a.artist, a.year, a.lic].filter(Boolean).join(' · '))}</a></div><ul class="list">${l.map(s => `<li class="track">${freeArt(s)}<div class="meta"><div class="txt"><div class="t">${esc(s.title)}</div><div class="a">${esc((s.artist || 'Artista desconocido') + (s.size > 2e7 ? ' · ' + Math.round(s.size / 1e6) + ' MB' : ''))}</div></div><span class="dur">${s.duration ? fmt(s.duration) : ''}</span>${freeBtn(s)}</div></li>`).join('')}</ul>${n > l.length ? `<button class="fr-all" data-frall="${esc(a.id)}">Ver las ${n} canciones</button>` : ''}</div>`;
 }
 function drawFree(){
   const el = $('#frRes'); if (S.tab !== 'free' || !el) return;
