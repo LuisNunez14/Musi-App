@@ -253,10 +253,10 @@ function paintOnline(){
   if (!navigator.onLine) h = msg('Sin internet', 'Este buscador necesita conexión. La música de tu biblioteca sigue sonando sin internet.');
   else if (FN.state === 'loading') h = '<div class="empty">Buscando…</div>';
   else if (FN.state === 'error') h = msg('No se pudo buscar', 'Revisa tu internet e inténtalo de nuevo.', `<br><button id="fnRetry">Reintentar</button><div class="note" style="margin-top:16px">${esc(FN.why.join(' · '))}</div>`);
-  else if (FN.state === 'idle') h = msg('Busca una canción', 'Verás su foto, artista, letra, video y su enlace de YouTube.') + freeEntry() + exploreHTML();
+  else if (FN.state === 'idle') h = msg('Busca una canción', 'Verás su foto, artista, letra, video y su enlace de YouTube.') + exploreHTML();
   else h = (FN.items.length ? `<ul class="list">${FN.items.map(songLi).join('')}</ul>${FN.more ? '<div class="fn-more"><button id="fnMore">Ver más resultados</button></div>' : ''}`
     : msg('Sin resultados', 'Prueba con menos palabras, o búscala en YouTube.', `<br><a class="ytgo" href="${esc(ytLink({title: FN.done}))}" target="_blank" rel="noopener">Buscar en YouTube</a>`));
-  el.innerHTML = h + (navigator.onLine && FN.state === 'done' ? freeEntry() : '') + linksHTML();
+  el.innerHTML = h + linksHTML();
 }
 function lyrHTML(s){
   const ly = s.ly;
