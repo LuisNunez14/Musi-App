@@ -69,10 +69,4 @@ async function playFull(s){
   }
   drawOnline(); drawVideo(s, true); playVideo(); const b = $('#vdBox'); if (b) { const v = $('#view'), r = b.getBoundingClientRect(), o = v.getBoundingClientRect(); v.scrollTo({top: Math.max(0, v.scrollTop + r.top - o.top - (o.height - r.height) / 2), behavior: 'smooth'}); } // mueve solo la lista, no la página entera
 }
-// ▶ sobre la foto, en las listas de Buscar: abre la canción y la pone de una vez
-const playArt = s => ytKey() ? `<button class="art-play" data-play="${esc(s.id)}" aria-label="Escuchar ${esc(s.title)}">${bgArt(s.thumb)}<i>${I.play}</i></button>` : bgArt(s.thumb);
-document.addEventListener('click', e => {
-  if (S.tab !== 'online') return; const b = e.target.closest('[data-play]');
-  if (b) { const s = findSong(b.dataset.play); if (!s) return; goFrom(); showSong(s); playFull(s); }
-  else if (FN.song && e.target.closest('#fnFull')) playFull(FN.song);
-});
+document.addEventListener('click', e => { if (S.tab === 'online' && FN.song && e.target.closest('#fnFull')) playFull(FN.song); });
