@@ -22,17 +22,15 @@ async function sameLength(ids, s){
   return ids.length ? (await playable(ids)).filter(near) : [];
 }
 async function audioChannel(s){
-  const one = async c => {
+  const one = async src => {
     const seen = new Set();
     for (;;) {
-      const ids = audioIds(chanItems(c, s), s).filter(x => !seen.has(x)).slice(0, 6);
-      if (ids.length) { ids.forEach(x => seen.add(x)); const ok = await sameLength(ids, s); if (ok.length) return ok; }
-      if (!await chanPage(c[0])) return [];
+      const ids = audioIds(src.items(), src.q).filter(x => !seen.has(x)).slice(0, 6);
+      if (ids.length) { ids.forEach(x => seen.add(x)); const ok = (await sameLength(ids, s)).filter(x => sureSong(x, src, s)); if (ok.length) return ok; continue; }
+      if (!await src.more()) return [];
     }
   };
-  const look = async l => [...new Set((await Promise.all([...l].sort((a, b) => b[1] - a[1]).map(x => one(x).catch(() => [])))).flat())].slice(0, 6); // primero los de solo audio
-  const a = await channelIds(s), x = await look(a); if (x.length) return x;
-  const had = new Set(a.map(y => y[0])); return look((await channelIds(s, true)).filter(y => !had.has(y[0])));
+  return await inChannels(s, async src => { const l = [...new Set((await Promise.all(src.map(x => one(x).catch(() => [])))).flat())].slice(0, 6); return l.length ? l : null; }) || [];
 }
 async function findAudio(s){
   const k = nn(songName(s)), c = audCache()[k]; if (c) return c[0];
