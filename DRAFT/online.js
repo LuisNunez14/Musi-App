@@ -258,7 +258,8 @@ function lyrHTML(s){
 function songHTML(s){
   return `<button class="back" id="fnBack">${I.back}${(FN.from || []).length ? 'Volver' : 'Resultados'}</button>
     <div class="pl-head fn-head">${bgArt(s.cover)}<h2>${esc(s.title)}</h2><div class="fn-artist">${esc(s.artist)}</div><div class="c">${esc([s.album, s.year, s.genre, s.duration ? fmt(s.duration) : ''].filter(Boolean).join(' · '))}</div>
-      <div class="fn-acts">${likeBtn(s, true)}<div id="fnFullBox"></div><div id="fnPvBox"></div>${s.cover ? `<button class="fn-ic" id="fnImg" aria-label="Guardar imagen en Fotos">${I.image}</button>` : ''}${s.page ? `<a class="fn-ic" id="fnPage" href="${esc(s.page)}" target="_blank" rel="noopener" aria-label="Ver en ${esc(s.src)}">${I.out}</a>` : ''}</div></div>
+      ${s.page ? `<a class="fn-apple" href="${esc(s.page)}" target="_blank" rel="noopener">Ver en ${esc(s.src)}</a>` : ''}
+      <div class="fn-acts">${likeBtn(s, true)}<div id="fnFullBox"></div><div id="fnPvBox"></div>${s.cover ? `<button class="fn-ic" id="fnImg" aria-label="Guardar imagen en Fotos">${I.image}</button>` : ''}</div></div>
     <div class="fn-yt"><div class="k">Video</div><div id="fnVid"></div><div id="fnYt"></div></div>
     <button class="fn-lyb" id="fnLyBtn" aria-controls="fnLyr"><span>Letra</span>${I.chev}</button><div style="padding:0 16px" id="fnLyr"></div><div id="fnTags"></div><div id="fnRec"></div><div id="fnLinks"></div>`;
 }

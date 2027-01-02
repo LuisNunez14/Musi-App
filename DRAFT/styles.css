@@ -453,3 +453,10 @@ html.full .mini-up{bottom:auto;top:calc(var(--H) - var(--tab-h) - var(--tab-pad)
 .fn-ic.own::after{content:'';position:absolute;right:1px;bottom:1px;width:13px;height:13px;border-radius:50%;background:#34c77b;border:2px solid var(--bg)}
 .fn-ic.busy{animation:fnbusy 1s infinite alternate}@keyframes fnbusy{to{opacity:.4}}
 @media(max-width:350px){.fn-acts{gap:8px}.fn-ic{width:48px;height:48px}}
+
+/* v60: iconos sencillos, sin círculos de fondo */
+.fn-acts{gap:18px;margin:10px 0 0}
+.fn-ic,.fn-ic.go,.fn-ic.on.fn-pv{width:48px;height:48px;background:none;color:var(--text)}
+.fn-ic svg,.fn-ic.fn-pv svg,.fn-ic.like-big svg{width:27px;height:27px;stroke-width:1.8}
+.fn-ic.go,.fn-ic.on.fn-pv{color:var(--accent)}.fn-ic.own::after{right:6px;bottom:7px;width:11px;height:11px}
+.fn-ic:active{opacity:.5}
