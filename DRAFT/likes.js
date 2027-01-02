@@ -95,6 +95,11 @@ function mp3Sheet(x){
     };
   });
 }
+// "+" en la página de la canción. Si ya está en la Biblioteca, sale una marca
+function drawAdd(s){
+  const b = $('#fnAddBox'); if (!b || FN.song !== s) return; const t = mineTrack(s), h = `<button class="fn-ic${t ? ' have' : ''}" id="fnAdd" aria-label="${t ? 'Ya está en tu biblioteca' : 'Añadir su MP3'}">${t ? I.check : I.plus}</button>`;
+  if (b.dataset.h !== h) { b.dataset.h = h; b.innerHTML = h; }
+}
 async function addMp3(x, f, art){
   const before = new Set(S.tracks.map(t => t.id)); let img = null;
   try { img = await Promise.race([art, new Promise(r => setTimeout(r, 6000))]); } catch {}
@@ -105,7 +110,7 @@ async function addMp3(x, f, art){
   if (!before.has(t.id)) { if (img) { t.likeId = String(x.id); await DB.put('tracks', t); } }
   else if (!t.likeId && !likes().some(y => y.trackId === t.id)) { await applyLike(t, x, img); if (t.id === currentId) updateNowPlaying(); } // ya estaba, pero sin estos datos
   const l = likes(), k = recKey(x), m = l.find(y => recKey(y) === k); if (m) { m.trackId = t.id; saveLikes(l); }
-  if (S.tab === 'likes') render();
+  if (S.tab === 'likes') render(); else if (S.tab === 'online' && FN.song) { drawAdd(FN.song); drawFull(FN.song); }
   toast(before.has(t.id) ? 'Ese archivo ya estaba en tu biblioteca' : 'Lista para oír sin internet');
 }
 
@@ -113,6 +118,7 @@ document.addEventListener('click', e => {
   const q = s => e.target.closest(s), by = id => likes().find(x => String(x.id) === id);
   if (q('#openLikes')) return openLikes();
   const h = q('[data-like]'); if (h && S.tab === 'online') { const s = findSong(h.dataset.like); if (s) toggleLike(s); return; }
+  if (S.tab === 'online' && FN.song && q('#fnAdd')) return mineTrack(FN.song) ? toast('Ya está en tu biblioteca') : mp3Sheet(FN.song);
   const w = q('[data-ytlink]'); if (w && (S.tab === 'online' || S.tab === 'likes')) { const s = S.tab === 'online' ? findSong(w.dataset.ytlink) : by(w.dataset.ytlink); if (s) copyWatch(s, w); return; }
   if (S.tab !== 'likes') return;
   if (q('#lkBack')) { S.tab = 'library'; render(); $('#view').scrollTop = 0; return; }
