@@ -120,6 +120,7 @@ async function vidYouTube(s){
   const k = nn(songName(s)), c = ytCache();
   if (c[k] && Array.isArray(c[k][4])) { s.plays = c[k][2].filter(x => VID_ID.test(x)); s.near = !!c[k][3]; s.found = c[k][4]; if (!c[k][0]) s.plays = null; return c[k][0]; }
   const j = await ytAPI('search', {part: 'snippet', type: 'video', maxResults: 25, q: songName({artist: s.artist, title: s.title}).replace(/[|"]|(^|\s)-+/g, ' ')}, ytKey()); // para YouTube, "-palabra" es quitarla
+  learnChans(j.items, s);
   const items = (j.items || []).filter(x => VID_ID.test((x.id || {}).videoId || '')), {v, all, near} = chooseVideo(items, s);
   s.found = items.slice(0, 10).map(x => [x.id.videoId, unHTML((x.snippet || {}).title), unHTML((x.snippet || {}).channelTitle)]);
   if (v) { s.near = !!near; s.plays = await playable([...new Set([v, ...all.filter(x => x.same)].map(x => x.id))].slice(0, 6)); }
@@ -130,21 +131,49 @@ async function vidYouTube(s){
 // Antes de gastar una de las 100 búsquedas: mirar los videos del canal del artista. Va en otra cuenta de Google, de 10,000 consultas al día.
 // El canal sale de Wikidata, que dice cuál es el de cada artista, o de que se llame como el artista.
 const CHAN = new Map(), CHOF = new Map();
-async function wikiChannels(name){
-  const api = q => getJSON('https://www.wikidata.org/w/api.php?format=json&origin=*&' + new URLSearchParams(q));
-  const ids = (((await api({action: 'query', list: 'search', srlimit: 10, srsearch: `"${name.replace(/"/g, ' ')}" haswbstatement:P2397`})).query || {}).search || []).map(x => x.title).filter(x => /^Q\d+$/.test(x)); if (!ids.length) return [];
+const UC = /^UC[\w-]{22}$/, isTopic = t => /\btopic$/i.test(nn(t));
+// Canales ya conocidos de cada artista: [id, 1 si es el canal "- Topic", que solo tiene audio con la portada]. Con uno basta para todas sus canciones
+function chanBook(){ try { return JSON.parse(localStorage.getItem('ytChan') || '{}') || {}; } catch { return {}; } }
+function keepChans(k, l){
+  if (!k || !l.length) return; const b = chanBook(), m = new Map([...(b[k] || []), ...l].map(x => [x[0], x])); delete b[k]; b[k] = [...m.values()].slice(0, 6);
+  try { localStorage.setItem('ytChan', JSON.stringify(Object.fromEntries(Object.entries(b).slice(-400)))); } catch {}
+}
+// Cada búsqueda que sí se hizo enseña los canales del artista
+const learnChans = (items, s) => keepChans(nn(mainArtist(s)), (items || []).map(x => x.snippet || {}).filter(x => UC.test(x.channelId || '') && ownChannel(unHTML(x.channelTitle), s)).map(x => [x.channelId, isTopic(unHTML(x.channelTitle)) ? 1 : 0]));
+// Wikidata: primero por el número del artista en Deezer, que no se confunde con otro del mismo nombre
+async function wikiChannels(s){
+  const name = mainArtist(s), api = q => getJSON('https://www.wikidata.org/w/api.php?format=json&origin=*&' + new URLSearchParams(q));
+  const find = async q => (((await api({action: 'query', list: 'search', srlimit: 10, srsearch: q})).query || {}).search || []).map(x => x.title).filter(x => /^Q\d+$/.test(x));
+  const sure = +s.artistId ? await find('haswbstatement:P2722=' + +s.artistId) : [], ids = sure.length ? sure : await find(`"${name.replace(/"/g, ' ')}" haswbstatement:P2397`); if (!ids.length) return [];
   const e = (await api({action: 'wbgetentities', ids: ids.join('|'), props: 'labels|aliases|claims'})).entities || {};
-  return ids.map(i => e[i]).filter(x => x && [...Object.values(x.labels || {}), ...Object.values(x.aliases || {}).flat()].some(n => nn(n.value) === nn(name)))
-    .flatMap(x => ((x.claims || {}).P2397 || []).filter(c => c.rank !== 'deprecated').map(c => ((c.mainsnak || {}).datavalue || {}).value)).filter(x => /^UC[\w-]{22}$/.test(x)).slice(0, 4);
+  return ids.map(i => e[i]).filter(x => x && (sure.length || [...Object.values(x.labels || {}), ...Object.values(x.aliases || {}).flat()].some(n => nn(n.value) === nn(name))))
+    .flatMap(x => ((x.claims || {}).P2397 || []).filter(c => c.rank !== 'deprecated').map(c => ((c.mainsnak || {}).datavalue || {}).value)).filter(x => UC.test(x)).slice(0, 4);
 }
-async function channelIds(s){ // varios a la vez; si algo falla, no se recuerda y se prueba otra vez con la próxima canción
-  const name = mainArtist(s), k = nn(name), a = flat(name); if (!k) return []; if (CHOF.has(k)) return CHOF.get(k);
+// MusicBrainz guarda los enlaces de cada artista, también el de YouTube Music, que suele ser el canal "- Topic". Pide como mucho una consulta por segundo
+async function mbChannels(s){
+  const mb = p => getJSON('https://musicbrainz.org/ws/2/' + p + '&fmt=json'), rest = () => new Promise(r => setTimeout(r, 1100)), name = mainArtist(s); let id = '';
+  if (+s.artistId) { try { id = (((await mb('url?inc=artist-rels&resource=' + encodeURIComponent('https://www.deezer.com/artist/' + +s.artistId))).relations || []).find(x => x.artist) || {artist: {}}).artist.id || ''; } catch (e) { console.warn('mb', e); } await rest(); }
+  if (!id) { const l = ((await mb('artist?limit=5&query=' + encodeURIComponent('artist:"' + name.replace(/["\\]/g, ' ') + '"'))).artists || []).filter(x => nn(x.name) === nn(name)); if (l.length !== 1) return []; id = l[0].id; await rest(); } // con varios del mismo nombre no se adivina
+  const u = ((await mb('artist/' + encodeURIComponent(id) + '?inc=url-rels')).relations || []).map(x => { try { return new URL((x.url || {}).resource); } catch { return null; } }).filter(x => x && /(^|\.)youtube\.com$/.test(x.hostname));
+  const ids = u.map(x => (x.pathname.match(/^\/channel\/(UC[\w-]{22})/) || [])[1]).filter(Boolean), at = [...new Set(u.map(x => (x.pathname.match(/^\/(@[\w.-]+)/) || [])[1]).filter(Boolean))].slice(0, 2);
+  for (const h of at) ids.push(...((await ytAPI('channels', {part: 'id', forHandle: h}, ytKey())).items || []).map(c => c.id));
+  return ids.filter(x => UC.test(x || ''));
+}
+// slow: también MusicBrainz, que tarda unos segundos. Si algo falla, no se recuerda y se prueba otra vez con la próxima canción
+async function channelIds(s, slow){
+  const name = mainArtist(s), k = nn(name), a = flat(name), ck = (slow ? 'mb ' : '') + k; if (!k) return []; if (CHOF.has(ck)) return chanBook()[k] || [];
   const by = q => ytAPI('channels', {part: 'snippet', ...q}, ytKey()).then(j => (j.items || []).filter(c => typeof c.id === 'string' && ownChannel(unHTML((c.snippet || {}).title), s)).map(c => c.id));
-  const r = await Promise.allSettled([wikiChannels(name).catch(e => { console.warn('wikidata', e); return []; }), ...(/^[a-z0-9]{2,}$/.test(a) ? [by({forHandle: '@' + a}), by({forUsername: a + 'VEVO'}), by({forHandle: '@' + a + 'oficial'}), by({forHandle: '@' + a + 'vevo'})] : [])]);
-  const bad = r.find(x => x.status === 'rejected'); if (bad) s.chanBad = bad.reason.message;
-  const l = [...new Set(r.flatMap(x => x.value || []))].filter(x => /^UC[\w-]{22}$/.test(x)).slice(0, 5); if (r.every(x => x.status === 'fulfilled')) CHOF.set(k, l);
-  return l;
+  const r = await Promise.allSettled(slow ? [mbChannels(s)] : [wikiChannels(s).catch(e => { console.warn('wikidata', e); return []; }), ...(/^[a-z0-9]{2,}$/.test(a) ? [by({forHandle: '@' + a}), by({forUsername: a + 'VEVO'}), by({forHandle: '@' + a + 'oficial'}), by({forHandle: '@' + a + 'vevo'})] : [])]);
+  const bad = r.find(x => x.status === 'rejected'); if (bad && !slow) s.chanBad = bad.reason.message;
+  const known = new Set((chanBook()[k] || []).map(x => x[0])), l = [...new Set(r.flatMap(x => x.value || []))].filter(x => UC.test(x) && !known.has(x)).slice(0, 5);
+  if (l.length) { // el nombre dice si es el canal de solo audio
+    let t = []; try { t = (await ytAPI('channels', {part: 'snippet', id: l.join(',')}, ytKey())).items || []; } catch (e) { console.warn('canales', e); }
+    keepChans(k, l.map(id => [id, t.some(c => c.id === id && isTopic(unHTML((c.snippet || {}).title))) ? 1 : 0]));
+  }
+  if (!bad) CHOF.set(ck, 1);
+  return chanBook()[k] || [];
 }
+const chanItems = ([ch, topic], s) => ((CHAN.get(ch) || {}).items || []).map(x => ({id: {videoId: x[0]}, snippet: {title: x[1], channelTitle: mainArtist(s) + (topic ? ' - Topic' : '')}}));
 // Lee 50 videos más de un canal. Da false si no hay más
 async function chanPage(ch){
   if (!CHAN.has(ch)) CHAN.set(ch, {items: [], page: '', n: 0}); const c = CHAN.get(ch); if (c.n >= 20 || (c.n && !c.page)) return false;
@@ -156,18 +185,19 @@ async function chanPage(ch){
 async function vidChannel(s){
   const k = nn(songName(s)), old = ytCache()[k]; if (old && old[5] && old[0]) return {id: old[0], plays: old[2]};
   const long = id => { const d = DUR.get(id); return !s.duration || !d || (d > s.duration - 45 && d < s.duration + 150); }; // ni adelantos ni programas largos que mencionan la canción
-  const one = async ch => {
-    if (!CHAN.has(ch)) CHAN.set(ch, {items: [], page: '', n: 0}); const c = CHAN.get(ch), seen = new Set();
+  const one = async c => {
+    const ch = c[0], seen = new Set();
     for (;;) {
-      const all = rankVideos(c.items.map(x => ({id: {videoId: x[0]}, snippet: {title: x[1], channelTitle: mainArtist(s)}})), s).filter(x => x.same && x.n > -40 && !seen.has(x.id)).slice(0, 6);
+      const all = rankVideos(chanItems(c, s), s).filter(x => x.same && x.n > -40 && !seen.has(x.id)).slice(0, 6);
       if (all.length) { all.forEach(x => seen.add(x.id)); const ok = await playable(all.map(x => x.id)), l = all.filter(x => long(x.id)); if (l.length) return {id: l[0].id, n: l[0].n, plays: ok.filter(long)}; }
       if (!await chanPage(ch)) return null;
     }
   };
-  s.chanBad = ''; s.chanWhy = ''; const ids = await channelIds(s);
-  const l = (await Promise.all(ids.map(x => one(x).catch(e => { console.warn('canal', e); s.chanBad = e.message; return null; })))).filter(Boolean).sort((a, b) => (b.plays.length > 0) - (a.plays.length > 0) || b.n - a.n)[0];
+  s.chanBad = ''; s.chanWhy = ''; const look = async ids => (await Promise.all(ids.map(x => one(x).catch(e => { console.warn('canal', e); s.chanBad = e.message; return null; })))).filter(Boolean).sort((a, b) => (b.plays.length > 0) - (a.plays.length > 0) || b.n - a.n)[0];
+  let ids = await channelIds(s), l = await look(ids);
+  if (!l) { const had = new Set(ids.map(x => x[0])); ids = await channelIds(s, true); l = await look(ids.filter(x => !had.has(x[0]))); }
   if (!l) { // se enseña en la pantalla, para saber qué falló
-    const n = ids.reduce((k, x) => k + ((CHAN.get(x) || {}).items || []).length, 0);
+    const n = ids.reduce((k, x) => k + ((CHAN.get(x[0]) || {}).items || []).length, 0);
     s.chanWhy = s.chanBad ? `YouTube no dejó ver el canal del artista: ${s.chanBad}.` : ids.length ? `Revisé ${n} videos del canal del artista y no estaba.` : 'No encontré el canal del artista.'; return null;
   }
   const c = ytCache(); if (!(c[k] && Array.isArray(c[k][4]))) { c[k] = [l.id, Date.now(), l.plays, 0, null, 1]; localStorage.setItem('ytCache', JSON.stringify(Object.fromEntries(Object.entries(c).slice(-300)))); }
@@ -196,7 +226,7 @@ async function songVideo(s){
   // Con clave, los dos a la vez y como mucho 3 segundos y medio: si están lentos, YouTube contesta antes
   const both = s => { const a = vidAudioDB(s).catch(() => ''), w = vidWikidata(s).catch(() => ''); return Promise.race([a.then(x => x || w), new Promise(r => setTimeout(() => r(''), 3500))]); };
   const chan = ytKey() && !(old && old[0] && Array.isArray(old[4])) ? vidChannel(s).catch(e => { console.warn('canal', e); return null; }) : null; // a la vez que los catálogos
-  const free = ytKey() ? [['Catálogos', both]] : [['TheAudioDB', vidAudioDB], ['Wikidata', vidWikidata]], yt = ytKey() ? [['Canal', async s => { const c = await Promise.race([chan, new Promise(r => setTimeout(r, 7000))]); if (!c) return ''; s.near = false; s.plays = c.plays; s.more = true; return c.id; }], ['YouTube', vidYouTube], ['Canal', async s => { const c = await chan; if (!c) return ''; s.near = false; s.plays = c.plays; s.more = true; return c.id; }]] : [];
+  const free = ytKey() ? [['Catálogos', both]] : [['TheAudioDB', vidAudioDB], ['Wikidata', vidWikidata]], yt = ytKey() ? [['Canal', async s => { const c = await Promise.race([chan, new Promise(r => setTimeout(r, 12000))]); if (!c) return ''; s.near = false; s.plays = c.plays; s.more = true; return c.id; }], ['YouTube', vidYouTube], ['Canal', async s => { const c = await chan; if (!c) return ''; s.near = false; s.plays = c.plays; s.more = true; return c.id; }]] : [];
   for (const [name, f] of [...(old ? [...yt, ...free] : [...free, ...yt]), ['MusicBrainz', vidMusicBrainz]]) {
     try { id = await f(s); if (id && !await videoAlive(id)) id = ''; } catch (e) { id = ''; bad.push(name === 'YouTube' ? 'YouTube (' + e.message + ')' : name); console.warn('video', name, e); }
     if (id) { by = name; break; }
