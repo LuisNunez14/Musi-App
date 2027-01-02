@@ -323,9 +323,10 @@ function updateSheet(){
     <div class="sub">Elige la carpeta con todas tus canciones. Solo se añaden las nuevas; las que ya tienes se quedan como están. Las subcarpetas se convierten en carpetas de la app.</div>
     ${dirOK ? `<button class="opt" data-u="dir">${I.folder}Elegir una carpeta</button>` : ''}
     <button class="opt" data-u="files">${I.music}Elegir canciones${dirOK ? ' (varias)' : ''}</button>
-    <div class="note" style="text-align:center">En iPhone: en Archivos toca "Seleccionar" arriba a la derecha y marca todas las canciones de la carpeta.</div>`, s => {
+    <div class="note" style="text-align:center">En iPhone: en Archivos toca "Seleccionar" arriba a la derecha y marca todas las canciones de la carpeta.</div>${likes().length ? `<button class="opt" data-u="likes">${I.refresh}Poner nombres y fotos de Me gustan</button>` : ''}`, s => {
     s.onclick = e => {
       const u = e.target.closest('[data-u]')?.dataset.u; if (!u) return;
+      if (u === 'likes') return checkLikes();
       closeSheet();
       $(u === 'dir' ? '#dirInput' : '#updInput').click();
     };
@@ -694,7 +695,7 @@ function folderMenu(f){
 }
 
 /* ---------- Actualizar la app (botón en Ajustes) ---------- */
-const APP_VERSION = 64; // igual que VERSION en sw.js
+const APP_VERSION = 65; // igual que VERSION en sw.js
 async function updateApp(){
   const btn = $('#appUpd'); if (!btn || btn.disabled) return;
   if (!navigator.onLine) return toast('Necesitas internet para actualizar');
