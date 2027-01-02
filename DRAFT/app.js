@@ -545,7 +545,7 @@ function installTip(){
 
 // Barra de abajo: "Música" es el reproductor; está activa mientras esté abierto
 function syncTabs(){
-  const on = $('#player').classList.contains('open') ? 'music' : S.tab === 'devices' || S.tab === 'history' || S.tab === 'likes' ? 'library' : S.tab === 'free' ? 'online' : S.tab;
+  const on = $('#player').classList.contains('open') ? 'music' : S.tab === 'devices' || S.tab === 'history' || S.tab === 'likes' ? 'library' : S.tab;
   document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === on));
 }
 function renderMusic(){ // solo se ve si no hay ninguna canción puesta
@@ -632,7 +632,6 @@ function render(){
   else if (S.tab === 'devices') renderDevices();
   else if (S.tab === 'history') renderHistory();
   else if (S.tab === 'likes') renderLikes();
-  else if (S.tab === 'free') renderFree();
   else if (S.tab === 'online') { acts.innerHTML = `<button id="limBtn">${I.gauge}Límites</button>`; renderOnline(); }
   else if (S.tab === 'music') renderMusic();
   else if (S.tab === 'settings') renderSettings();
@@ -696,7 +695,7 @@ function folderMenu(f){
 }
 
 /* ---------- Actualizar la app (botón en Ajustes) ---------- */
-const APP_VERSION = 66; // igual que VERSION en sw.js
+const APP_VERSION = 67; // igual que VERSION en sw.js
 async function updateApp(){
   const btn = $('#appUpd'); if (!btn || btn.disabled) return;
   if (!navigator.onLine) return toast('Necesitas internet para actualizar');
