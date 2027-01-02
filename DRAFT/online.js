@@ -239,6 +239,7 @@ function drawOnline(){
   }
 }
 function paintOnline(){
+  if (S.tab === 'online' && $('#fnRes') && freshView()) return renderOnline();
   const el = $('#fnRes'); if (S.tab !== 'online' || !el) return;
   $('#fnForm').classList.toggle('hidden', !!(FN.song || FN.artist));
   const msg = (h, p, btn = '') => `<div class="empty" style="padding:36px 30px 20px"><h2>${h}</h2>${p}${btn}</div>`;

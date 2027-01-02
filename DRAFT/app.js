@@ -554,7 +554,16 @@ function renderMusic(){ // solo se ve si no hay ninguna canción puesta
       <div class="row-actions"><button id="playAll">${I.play}Reproducir todo</button><button id="shuffleAll">${I.shuffle}Aleatorio</button></div>`
     : emptyHTML();
 }
+// Cada pantalla empieza en una lista nueva. En el iPhone, si se cambia el contenido de la misma mientras todavía se está moviendo,
+// puede quedarse en un punto más abajo de lo que hay y verse vacía
+let screenKey = '';
+const screenNow = () => [S.tab, S.openFolder, S.openPl, S.tab === 'online' ? (FN.song || {}).id || (FN.artist ? 'ar' + FN.artist.id + FN.artist.name : '') : ''].join('|');
+function freshView(){
+  const k = screenNow(); if (k === screenKey) return false; screenKey = k;
+  const old = $('#view'), v = old.cloneNode(false); old.replaceWith(v); return true;
+}
 function render(){
+  freshView();
   document.title = appName();
   const v = $('#view'), acts = $('#topActions');
   syncTabs();
@@ -685,7 +694,7 @@ function folderMenu(f){
 }
 
 /* ---------- Actualizar la app (botón en Ajustes) ---------- */
-const APP_VERSION = 63; // igual que VERSION en sw.js
+const APP_VERSION = 64; // igual que VERSION en sw.js
 async function updateApp(){
   const btn = $('#appUpd'); if (!btn || btn.disabled) return;
   if (!navigator.onLine) return toast('Necesitas internet para actualizar');
@@ -710,13 +719,21 @@ async function updateApp(){
 /* ---------- Ajustes: nombre, ícono y color ---------- */
 const ACCENTS = ['#ff4d6d','#ff8a00','#ffd60a','#30d158','#64d2ff','#0a84ff','#bf5af2','#ff375f','#ffffff'];
 function appName(){ return localStorage.getItem('appName') || 'Mi Música'; }
-async function renderSettings(){
+// Se dibuja al momento. El espacio usado y la carpeta tardan: se buscan aparte y solo se ponen si Ajustes sigue abierto
+const stInfo = {usage: '', folder: ''};
+async function settingsInfo(){
+  let folder = '', usage = ''; if (canLinkFolder) { try { const h = await appFolder(); folder = h ? h.name : ''; } catch {} }
+  try { const e = await navigator.storage.estimate(); usage = `${(e.usage/1048576).toFixed(0)} MB usados`; } catch {}
+  const same = folder === stInfo.folder; stInfo.folder = folder; stInfo.usage = usage; if (S.tab !== 'settings') return;
+  if (!same) return drawSettings(); const el = $('#stUse'); if (el) { el.textContent = usage; el.parentElement.style.display = usage ? '' : 'none'; }
+}
+function renderSettings(){ drawSettings(); settingsInfo(); }
+function drawSettings(){
   $('#viewTitle').textContent = 'Ajustes';
   const icon = localStorage.getItem('iconData') || 'logo.png';
-  let folderName = ''; if (canLinkFolder) { try { const h = await appFolder(); folderName = h ? h.name : ''; } catch {} }
+  const folderName = stInfo.folder;
   const acc = localStorage.getItem('accent') || ACCENTS[0];
-  let usage = '';
-  try { const e = await navigator.storage.estimate(); usage = `${(e.usage/1048576).toFixed(0)} MB usados`; } catch {}
+  const usage = stInfo.usage;
   const totalMB = S.tracks.reduce((s,t)=>s+(t.size||0),0)/1048576;
   $('#view').innerHTML = `
   <div class="group"><h3>Versión</h3><div class="card">
@@ -766,7 +783,7 @@ async function renderSettings(){
   <div class="group"><h3>Color</h3><div class="card"><div class="swatches">${ACCENTS.map(c => `<button class="swatch${c===acc?' on':''}" data-acc="${c}" style="background:${c}"></button>`).join('')}</div></div></div>
   <div class="group"><h3>Almacenamiento</h3><div class="card">
     <div class="item"><span class="lbl">Canciones</span><span class="val">${S.tracks.length} · ${totalMB.toFixed(0)} MB</span></div>
-    ${usage ? `<div class="item"><span class="lbl">Espacio</span><span class="val">${usage}</span></div>` : ''}
+    <div class="item"${usage ? '' : ' style="display:none"'}><span class="lbl">Espacio</span><span class="val" id="stUse">${usage}</span></div>
     <button class="item btn danger" id="wipe" style="width:100%;border-radius:0;justify-content:center">Borrar toda la música</button>
   </div>
   <p class="note">Toda tu música vive solo en este teléfono, dentro de la app. No necesita internet ni cuenta. Funciona con la pantalla bloqueada y mientras usas otras apps; controla la reproducción desde la pantalla de bloqueo o el Centro de control.</p></div>`;
@@ -1075,7 +1092,7 @@ document.querySelector('.tabbar').addEventListener('click', e => {
   if (wasOpen) closePlayer();
   else if (S.tab === b.dataset.tab) { S.openPl = null; S.openFolder = null; }
   S.selectMode = false; S.selected.clear(); S.query = '';
-  S.tab = b.dataset.tab; render(); $('#view').scrollTop = 0;
+  S.tab = b.dataset.tab; screenKey = ''; render(); // empieza arriba
 });
 $('#fileInput').addEventListener('change', e => { importFiles(e.target.files, {folderId: S.openFolder}); e.target.value = ''; });
 $('#dirInput').addEventListener('change', e => { importFiles(e.target.files, {update:true}); e.target.value = ''; });
