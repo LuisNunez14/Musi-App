@@ -285,7 +285,7 @@ async function copyText(txt){
 document.addEventListener('click', async e => {
   const t = e.target;
   if (t.closest('#findOnline')) return openOnline(S.query.trim());
-  if (S.tab !== 'online' || t.closest('[data-like]')) return;
+  if (S.tab !== 'online' || t.closest('[data-like], [data-play]')) return;
   if (t.closest('#fnBack')) { // vuelve a la canción o al artista de antes
     const b = (FN.from || []).pop(); if (b && b.likes) { FN.song = FN.artist = null; S.tab = 'likes'; render(); $('#view').scrollTop = b.y; return; }
     FN.song = b && b.s || null; FN.artist = b && b.a || null; drawOnline(); $('#view').scrollTop = b ? b.y : FN.scroll || 0; return;

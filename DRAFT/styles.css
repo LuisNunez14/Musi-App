@@ -460,3 +460,7 @@ html.full .mini-up{bottom:auto;top:calc(var(--H) - var(--tab-h) - var(--tab-pad)
 .fn-ic svg,.fn-ic.fn-pv svg,.fn-ic.like-big svg{width:27px;height:27px;stroke-width:1.8}
 .fn-ic.go,.fn-ic.on.fn-pv{color:var(--accent)}.fn-ic.own::after{right:6px;bottom:7px;width:11px;height:11px}
 .fn-ic:active{opacity:.5}
+
+/* v61: ▶ sobre la foto en las listas de Buscar */
+.art-play{position:relative;flex-shrink:0;padding:0;border-radius:8px}
+.art-play i{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;background:rgba(0,0,0,.32);border-radius:8px}.art-play svg{width:20px;height:20px}

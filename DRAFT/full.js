@@ -22,26 +22,29 @@ async function sameLength(ids, s){
   return ids.length ? (await playable(ids)).filter(near) : [];
 }
 async function audioChannel(s){
-  const one = async ch => {
+  const one = async c => {
     const seen = new Set();
     for (;;) {
-      const ids = audioIds(((CHAN.get(ch) || {}).items || []).map(x => ({id: {videoId: x[0]}, snippet: {title: x[1], channelTitle: mainArtist(s)}})), s).filter(x => !seen.has(x)).slice(0, 6);
+      const ids = audioIds(chanItems(c, s), s).filter(x => !seen.has(x)).slice(0, 6);
       if (ids.length) { ids.forEach(x => seen.add(x)); const ok = await sameLength(ids, s); if (ok.length) return ok; }
-      if (!await chanPage(ch)) return [];
+      if (!await chanPage(c[0])) return [];
     }
   };
-  return [...new Set((await Promise.all((await channelIds(s)).map(x => one(x).catch(() => [])))).flat())].slice(0, 6);
+  const look = async l => [...new Set((await Promise.all([...l].sort((a, b) => b[1] - a[1]).map(x => one(x).catch(() => [])))).flat())].slice(0, 6); // primero los de solo audio
+  const a = await channelIds(s), x = await look(a); if (x.length) return x;
+  const had = new Set(a.map(y => y[0])); return look((await channelIds(s, true)).filter(y => !had.has(y[0])));
 }
 async function findAudio(s){
   const k = nn(songName(s)), c = audCache()[k]; if (c) return c[0];
   const rows = (s.found || []).map(([id, title, channelTitle]) => ({id: {videoId: id}, snippet: {title, channelTitle}})); // lo que ya salió al buscar el video no gasta otra búsqueda
-  let ids = audioIds(rows.filter(x => /topic$/i.test(x.snippet.channelTitle)), s);
-  if (!ids.length) { // en el canal del artista no gasta de las 100 búsquedas
-    const l = await audioChannel(s).catch(e => { console.warn('audio del canal', e); return []; }); if (l.length) { keepAud(s, l); return l; }
-    const j = await ytAPI('search', {part: 'snippet', type: 'video', maxResults: 25, q: (mainArtist(s) + ' ' + baseTitle(s) + ' topic audio').replace(/[|"]|(^|\s)-+/g, ' ')}, ytKey());
-    ids = audioIds(j.items || [], s);
-  }
-  ids = await sameLength(ids, s);
+  let ids = await sameLength(audioIds(rows.filter(x => /topic$/i.test(x.snippet.channelTitle)), s), s);
+  if (!ids.length) ids = await audioChannel(s).catch(e => { console.warn('audio del canal', e); return []; }); // no gasta de las 100 búsquedas
+  if (ids.length) { keepAud(s, ids); return ids; }
+  while (s.vid === 'loading' && FN.song === s) await new Promise(r => setTimeout(r, 150));
+  // Una búsqueda enseña el canal de audio del artista y sirve para todas sus canciones. Si ya se conoce, o no quedan búsquedas, se usa el video que haya
+  if (VID_ID.test(s.vid || '') && vidList(s).length && (ytUsed() >= 100 || (chanBook()[nn(mainArtist(s))] || []).some(x => x[1]))) return [];
+  const j = await ytAPI('search', {part: 'snippet', type: 'video', maxResults: 25, q: (mainArtist(s) + ' ' + baseTitle(s) + ' topic audio').replace(/[|"]|(^|\s)-+/g, ' ')}, ytKey());
+  learnChans(j.items, s); ids = await sameLength(audioIds(j.items || [], s), s);
   keepAud(s, ids); return ids;
 }
 function fullHTML(s){
@@ -66,4 +69,10 @@ async function playFull(s){
   }
   drawOnline(); drawVideo(s, true); playVideo(); const b = $('#vdBox'); if (b) b.scrollIntoView({block: 'center', behavior: 'smooth'});
 }
-document.addEventListener('click', e => { if (S.tab === 'online' && FN.song && e.target.closest('#fnFull')) playFull(FN.song); });
+// ▶ sobre la foto, en las listas de Buscar: abre la canción y la pone de una vez
+const playArt = s => ytKey() ? `<button class="art-play" data-play="${esc(s.id)}" aria-label="Escuchar ${esc(s.title)}">${bgArt(s.thumb)}<i>${I.play}</i></button>` : bgArt(s.thumb);
+document.addEventListener('click', e => {
+  if (S.tab !== 'online') return; const b = e.target.closest('[data-play]');
+  if (b) { const s = findSong(b.dataset.play); if (!s) return; goFrom(); showSong(s); playFull(s); }
+  else if (FN.song && e.target.closest('#fnFull')) playFull(FN.song);
+});
