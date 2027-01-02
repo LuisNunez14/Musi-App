@@ -18,7 +18,7 @@ async function freshPreview(s){
 }
 function previewHTML(s){
   const on = PV.s === s && !PV.a.paused; if (!s.preview) return '';
-  return `<button class="fn-img fn-pv" id="fnPv">${on ? I.pause : I.play}<span id="pvT">${on ? 'Parar' : 'Escuchar 30 segundos'}</span></button>`;
+  return `<button class="fn-ic fn-pv${on ? ' on' : ''}" id="fnPv" aria-label="${on ? 'Parar' : 'Escuchar 30 segundos'}">${on ? I.pause : I.sec30}</button>`;
 }
 function drawPreview(s){ const b = $('#fnPvBox'), h = previewHTML(s); if (b && b.dataset.h !== h) { b.dataset.h = h; b.innerHTML = h; } }
 function stopPreview(){ const s = PV.s; PV.s = null; PV.a.pause(); if (s && FN.song === s) drawPreview(s); }

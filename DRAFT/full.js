@@ -46,7 +46,7 @@ async function findAudio(s){
 }
 function fullHTML(s){
   const t = mineTrack(s); if (!t && !ytKey()) return '';
-  return `<button class="fn-img" id="fnFull"${FULL.busy === s ? ' disabled' : ''}>${I.play}<span>${FULL.busy === s ? 'Buscando…' : 'Escuchar completa'}</span></button>${t ? '<div class="fn-full-n">Desde tu biblioteca, sin internet</div>' : ''}`;
+  const busy = FULL.busy === s; return `<button class="fn-ic go${t ? ' own' : ''}${busy ? ' busy' : ''}" id="fnFull"${busy ? ' disabled' : ''} aria-label="${busy ? 'Buscando la canción' : t ? 'Escuchar completa desde tu biblioteca' : 'Escuchar completa'}">${I.play}</button>`;
 }
 function drawFull(s){ const b = $('#fnFullBox'); if (!b || FN.song !== s) return; const h = fullHTML(s); if (b.dataset.h !== h) { b.dataset.h = h; b.innerHTML = h; } }
 async function playFull(s){

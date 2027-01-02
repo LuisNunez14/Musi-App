@@ -378,7 +378,11 @@ html.full .mini,html.full .selbar{bottom:auto;top:calc(var(--H) - var(--tab-h) -
 }
 
 /* v46: ocultar la barra de la canción (con la "x", o sola mientras hay un video puesto) */
-.mini.off,body:has(#vdBox iframe) .mini{display:none}
+.mini{transition:transform .32s cubic-bezier(.3,.7,.3,1),visibility 0s}
+.mini.off,body:has(#vdBox iframe) .mini{transform:translateY(calc(var(--mini-h) + var(--tab-h) + var(--tab-pad) + 12px));visibility:hidden;transition:transform .32s cubic-bezier(.5,0,.8,.5),visibility 0s .32s}
+.mini-up{position:fixed;left:50%;bottom:calc(var(--tab-h) + var(--tab-pad));width:76px;height:24px;margin-left:-38px;border-radius:12px 12px 0 0;background:rgba(40,40,48,.96);color:var(--muted);z-index:19;display:none;align-items:center;justify-content:center}
+.mini-up svg{width:17px;height:17px;transform:rotate(-90deg)}.mini.off:not(.hidden)+.mini-up{display:flex}body:has(#vdBox iframe) .mini-up{display:none!important}
+html.full .mini-up{bottom:auto;top:calc(var(--H) - var(--tab-h) - var(--tab-pad) - 24px)}
 .mini-x{width:34px;color:var(--muted);font-size:16px;flex-shrink:0}
 
 /* v47: video que YouTube no deja ver fuera de su página */
@@ -438,4 +442,14 @@ html.full .mini,html.full .selbar{bottom:auto;top:calc(var(--H) - var(--tab-h) -
 
 /* v57: escuchar completa */
 #fnFull:disabled{opacity:.6}.fn-full-n{font-size:12.5px;color:var(--muted);margin-top:6px}
-#vdBox:not(.big){min-height:200px} /* lo mínimo que pide YouTube */
+#vdBox:not(.big){min-height:200px;width:100%} /* lo mínimo que pide YouTube */
+
+/* v59: opciones de la canción, en fila y solo iconos */
+.fn-acts{display:flex;justify-content:center;gap:12px;margin:16px 0 4px}
+#fnFullBox,#fnPvBox{display:contents}#fnFullBox:empty,#fnPvBox:empty{display:none}
+.fn-ic{width:54px;height:54px;flex:0 0 auto;border-radius:50%;background:var(--bg3);color:var(--text);display:flex;align-items:center;justify-content:center;margin:0;padding:0;position:relative}
+.fn-ic svg{width:25px;height:25px}.fn-ic.fn-pv svg{width:29px;height:29px}.fn-ic.like-big svg{width:25px;height:25px}
+.fn-ic.go,.fn-ic.on.fn-pv{background:var(--accent);color:#fff}.fn-ic.like-big.on{color:var(--accent)}
+.fn-ic.own::after{content:'';position:absolute;right:1px;bottom:1px;width:13px;height:13px;border-radius:50%;background:#34c77b;border:2px solid var(--bg)}
+.fn-ic.busy{animation:fnbusy 1s infinite alternate}@keyframes fnbusy{to{opacity:.4}}
+@media(max-width:350px){.fn-acts{gap:8px}.fn-ic{width:48px;height:48px}}
