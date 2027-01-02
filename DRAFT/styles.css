@@ -437,7 +437,7 @@ html.full .mini-up{bottom:auto;top:calc(var(--H) - var(--tab-h) - var(--tab-pad)
 .like-h.on svg,.like-big.on svg,.like-ic svg{fill:currentColor}.like-ic{color:var(--accent)!important}
 .like-big{display:inline-flex;align-items:center;gap:8px;margin:14px auto 0;padding:10px 18px;border-radius:999px;background:var(--bg3);font-size:15px;font-weight:600}
 .like-st{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:4px;margin-top:2px}.like-st.ok{color:#34c77b}.like-st svg{width:13px;height:13px}
-.like-add{display:flex;align-items:center;gap:4px;background:var(--bg3);color:var(--accent);border-radius:999px;padding:7px 12px;font-size:13px;font-weight:700}.like-add svg{width:13px;height:13px}
+.like-add{color:var(--accent)}.link-h.busy{animation:fnbusy 1s infinite alternate}.link-h+.like-h{margin-left:-4px}
 .sheet a.opt{color:var(--text);text-decoration:none}
 
 /* v57: escuchar completa */
