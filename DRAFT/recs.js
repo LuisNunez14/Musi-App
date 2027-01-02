@@ -25,12 +25,19 @@ async function songRecs(s){
   drawRecs(s);
 }
 const songLi = s => `<li class="track" data-song="${esc(s.id)}">${bgArt(s.thumb)}<div class="meta"><div class="txt"><div class="t">${esc(s.title)}</div><div class="a">${esc([s.artist, s.album].filter(Boolean).join(' · '))}</div></div><span class="dur">${s.duration ? fmt(s.duration) : ''}</span>${likeBtn(s)}</div></li>`;
+// Secciones que se abren y se cierran al tocarlas. Si dejas una abierta, sigue abierta en la próxima canción
+const fold = (id, title, inner) => { const on = !!(FN.folds || {})[id]; return `<button class="fn-lyb${on ? ' open' : ''}" data-fold="${id}" aria-expanded="${on}"><span>${title}</span>${I.chev}</button><div class="fn-fold${on ? '' : ' hidden'}">${inner}</div>`; };
+document.addEventListener('click', e => {
+  const b = S.tab === 'online' && e.target.closest('[data-fold]'); if (!b) return;
+  const id = b.dataset.fold, on = !(FN.folds || {})[id]; FN.folds = {...FN.folds, [id]: on};
+  b.classList.toggle('open', on); b.setAttribute('aria-expanded', on); b.nextElementSibling.classList.toggle('hidden', !on);
+});
 function recsHTML(s){
-  const r = s.recs, part = (h, l, btn = '') => l.length ? `<div class="sec-h"><span>${h}</span>${btn}</div><ul class="list">${l.map(songLi).join('')}</ul>` : '';
-  if (r === 'loading') return '<div class="sec-h"><span>Recomendadas</span></div><div class="note" style="margin:4px 16px">Buscando canciones parecidas…</div>';
-  if (!r) return s.recBad ? '<div class="sec-h"><span>Recomendadas</span></div><div class="note" style="margin:4px 16px">No se pudieron cargar. <button id="rcRetry" style="color:var(--accent);font-weight:600">Reintentar</button></div>' : '';
-  return r === 'none' ? '' : part('Más de ' + esc(r.me.name), r.own, '<button data-artist="me">Ver todas</button>') + part('Parecidas', r.like)
-    + (r.near.length ? `<div class="sec-h"><span>Artistas similares</span></div><div class="ar-row">${r.near.map(a => `<button class="ar" data-artist="${esc(a.id)}">${a.pic ? bgArt(a.pic, 'ar-pic') : `<div class="ar-pic">${esc(a.name[0])}</div>`}<span>${esc(a.name)}</span></button>`).join('')}</div>` : '');
+  const r = s.recs, part = (id, h, l, more = '') => l.length ? fold(id, h, `<ul class="list">${l.map(songLi).join('')}</ul>${more}`) : '';
+  if (r === 'loading') return '<div class="note" style="margin:8px 20px">Buscando canciones parecidas…</div>';
+  if (!r) return s.recBad ? '<div class="note" style="margin:8px 20px">No se pudieron cargar las recomendadas. <button id="rcRetry" style="color:var(--accent);font-weight:600">Reintentar</button></div>' : '';
+  return r === 'none' ? '' : part('own', 'Más de ' + esc(r.me.name), r.own, '<div class="fn-more"><button data-artist="me">Ver todas</button></div>') + part('like', 'Parecidas', r.like)
+    + (r.near.length ? fold('near', 'Artistas similares', `<div class="ar-row">${r.near.map(a => `<button class="ar" data-artist="${esc(a.id)}">${a.pic ? bgArt(a.pic, 'ar-pic') : `<div class="ar-pic">${esc(a.name[0])}</div>`}<span>${esc(a.name)}</span></button>`).join('')}</div>`) : '');
 }
 function drawRecs(s){ const b = $('#fnRec'); if (!b || FN.song !== s) return; const h = recsHTML(s); if (b.dataset.n !== String(h.length)) { b.dataset.n = h.length; b.innerHTML = h; } }
 /* ---------- Página de un artista ---------- */

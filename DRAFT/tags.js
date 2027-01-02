@@ -39,7 +39,7 @@ async function songGenre(s){
 }
 function tagsHTML(s){
   const l = songTags(s); if (!l.length) return '';
-  return `<div class="sec-h" style="font-size:17px;padding-bottom:8px"><span>Temas</span></div><div class="chips tg">${l.map(t => `<button class="chip" data-tag="${esc(t.name)}" data-kind="${t.kind}">#${esc(t.name)}</button>`).join('')}</div>`;
+  return fold('tags', 'Temas', `<div class="chips tg">${l.map(t => `<button class="chip" data-tag="${esc(t.name)}" data-kind="${t.kind}">#${esc(t.name)}</button>`).join('')}</div>`);
 }
 function drawTags(s){ const b = $('#fnTags'); if (!b || FN.song !== s) return; const h = tagsHTML(s); if (b.dataset.h !== h) { b.dataset.h = h; b.innerHTML = h; } }
 const exploreHTML = () => `<div class="sec-h"><span>Explora por tema</span></div><div class="tg-all">${THEMES.map(([n]) => `<button class="chip" data-tag="${esc(n)}" data-kind="tema">#${esc(n)}</button>`).join('')}</div>`;

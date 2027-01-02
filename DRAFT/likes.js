@@ -10,11 +10,10 @@ function toggleLike(s){
   const l = likes(), k = recKey(s), had = isLiked(s, l);
   if (!saveLikes(had ? l.filter(x => recKey(x) !== k) : [{...Object.fromEntries(LIKE_KEEP.filter(p => s[p]).map(p => [p, s[p]])), added: Date.now()}, ...l])) return;
   toast(had ? 'Quitada de Me gustan' : 'Guardada en Biblioteca → Me gustan');
-  document.querySelectorAll('[data-like]').forEach(b => { if (b.dataset.like === String(s.id)) { b.classList.toggle('on', !had); b.setAttribute('aria-pressed', !had); const t = b.querySelector('span'); if (t) t.textContent = likeText(!had); } });
+  document.querySelectorAll('[data-like]').forEach(b => { if (b.dataset.like === String(s.id)) { b.classList.toggle('on', !had); b.setAttribute('aria-pressed', !had); } });
 }
 const HEART = '<svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 20.3 4.3 12.7a5 5 0 0 1 7.1-7.1l.6.7.6-.7a5 5 0 0 1 7.1 7.1z"/></svg>';
-const likeText = on => on ? 'En Me gustan' : 'Me gusta';
-const likeBtn = (s, big) => { const on = isLiked(s); return `<button class="${big ? 'like-big' : 'like-h'}${on ? ' on' : ''}" data-like="${esc(s.id)}" aria-pressed="${on}"${big ? '' : ` aria-label="Me gusta: ${esc(s.title)}"`}>${HEART}${big ? `<span>${likeText(on)}</span>` : ''}</button>`; };
+const likeBtn = (s, big) => { const on = isLiked(s); return `<button class="${big ? 'fn-ic like-big' : 'like-h'}${on ? ' on' : ''}" data-like="${esc(s.id)}" aria-pressed="${on}" aria-label="Me gusta: ${esc(s.title)}">${HEART}</button>`; };
 
 /* ---------- Carpeta en Biblioteca ---------- */
 // La canción de la Biblioteca que corresponde a cada guardada: la que se añadió desde aquí, o una con el mismo título y artista

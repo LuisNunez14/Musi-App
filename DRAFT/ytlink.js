@@ -66,7 +66,7 @@ async function ytAPI(path, q, key){
     const all = JSON.stringify(e), slow = /per ?minute/i.test(all) && !/per ?day/i.test(all); // dos límites distintos: por minuto y por día
     if (slow) throw new Error('demasiadas búsquedas seguidas, espera un minuto');
     if (path === 'search' && /quota|rateLimit|RATE_LIMIT/i.test(why)) localStorage.setItem('ytUsed', ytDay() + '|100'); // otro equipo con la misma clave también gasta
-    throw new Error(/quota|rateLimit|RATE_LIMIT/i.test(why) || r.status === 429 ? 'se acabaron las búsquedas de hoy' : /API_KEY_INVALID|keyInvalid/.test(why) || /API key not valid/i.test(e.message) ? 'la clave no es válida' : /REFERR?ER|ipRefererBlocked/i.test(why) ? 'la clave no permite esta página' : /SERVICE_DISABLED|accessNotConfigured|API_KEY_SERVICE_BLOCKED/.test(why) ? 'falta activar YouTube Data API v3 para la clave' : 'error ' + r.status);
+    throw new Error(/quota|rateLimit|RATE_LIMIT/i.test(why) || r.status === 429 ? (path === 'search' ? 'se acabaron las búsquedas de hoy' : 'se acabaron las consultas de hoy') : /API_KEY_INVALID|keyInvalid/.test(why) || /API key not valid/i.test(e.message) ? 'la clave no es válida' : /REFERR?ER|ipRefererBlocked/i.test(why) ? 'la clave no permite esta página' : /SERVICE_DISABLED|accessNotConfigured|API_KEY_SERVICE_BLOCKED/.test(why) ? 'falta activar YouTube Data API v3 para la clave' : 'error ' + r.status);
   } catch (e) { throw e.name === 'AbortError' || e instanceof TypeError ? new Error('no respondió') : e; }
   finally { clearTimeout(to); }
 }
@@ -140,13 +140,14 @@ async function wikiChannels(name){
 async function channelIds(s){ // varios a la vez; si algo falla, no se recuerda y se prueba otra vez con la próxima canción
   const name = mainArtist(s), k = nn(name), a = flat(name); if (!k) return []; if (CHOF.has(k)) return CHOF.get(k);
   const by = q => ytAPI('channels', {part: 'snippet', ...q}, ytKey()).then(j => (j.items || []).filter(c => typeof c.id === 'string' && ownChannel(unHTML((c.snippet || {}).title), s)).map(c => c.id));
-  const r = await Promise.allSettled([wikiChannels(name), ...(/^[a-z0-9]{2,}$/.test(a) ? [by({forHandle: '@' + a}), by({forUsername: a + 'VEVO'}), by({forHandle: '@' + a + 'oficial'}), by({forHandle: '@' + a + 'vevo'})] : [])]);
+  const r = await Promise.allSettled([wikiChannels(name).catch(e => { console.warn('wikidata', e); return []; }), ...(/^[a-z0-9]{2,}$/.test(a) ? [by({forHandle: '@' + a}), by({forUsername: a + 'VEVO'}), by({forHandle: '@' + a + 'oficial'}), by({forHandle: '@' + a + 'vevo'})] : [])]);
+  const bad = r.find(x => x.status === 'rejected'); if (bad) s.chanBad = bad.reason.message;
   const l = [...new Set(r.flatMap(x => x.value || []))].filter(x => /^UC[\w-]{22}$/.test(x)).slice(0, 5); if (r.every(x => x.status === 'fulfilled')) CHOF.set(k, l);
   return l;
 }
 // Lee 50 videos más de un canal. Da false si no hay más
 async function chanPage(ch){
-  if (!CHAN.has(ch)) CHAN.set(ch, {items: [], page: '', n: 0}); const c = CHAN.get(ch); if (c.n >= 8 || (c.n && !c.page)) return false;
+  if (!CHAN.has(ch)) CHAN.set(ch, {items: [], page: '', n: 0}); const c = CHAN.get(ch); if (c.n >= 20 || (c.n && !c.page)) return false;
   const was = c.n, j = await ytAPI('playlistItems', {part: 'snippet', maxResults: 50, playlistId: 'UU' + ch.slice(2), ...(c.page ? {pageToken: c.page} : {})}, ytKey());
   if (c.n === was) { c.items.push(...(j.items || []).map(x => [((x.snippet || {}).resourceId || {}).videoId, (x.snippet || {}).title])); c.page = j.nextPageToken || ''; c.n++; } // otra lectura a la vez pudo traer la misma página
   return true;
@@ -163,8 +164,12 @@ async function vidChannel(s){
       if (!await chanPage(ch)) return null;
     }
   };
-  const l = (await Promise.all((await channelIds(s)).map(x => one(x).catch(e => { console.warn('canal', e); return null; })))).filter(Boolean).sort((a, b) => (b.plays.length > 0) - (a.plays.length > 0) || b.n - a.n)[0];
-  if (!l) return null;
+  s.chanBad = ''; s.chanWhy = ''; const ids = await channelIds(s);
+  const l = (await Promise.all(ids.map(x => one(x).catch(e => { console.warn('canal', e); s.chanBad = e.message; return null; })))).filter(Boolean).sort((a, b) => (b.plays.length > 0) - (a.plays.length > 0) || b.n - a.n)[0];
+  if (!l) { // se enseña en la pantalla, para saber qué falló
+    const n = ids.reduce((k, x) => k + ((CHAN.get(x) || {}).items || []).length, 0);
+    s.chanWhy = s.chanBad ? `YouTube no dejó ver el canal del artista: ${s.chanBad}.` : ids.length ? `Revisé ${n} videos del canal del artista y no estaba.` : 'No encontré el canal del artista.'; return null;
+  }
   const c = ytCache(); if (!(c[k] && Array.isArray(c[k][4]))) { c[k] = [l.id, Date.now(), l.plays, 0, null, 1]; localStorage.setItem('ytCache', JSON.stringify(Object.fromEntries(Object.entries(c).slice(-300)))); }
   return l;
 }
@@ -191,7 +196,7 @@ async function songVideo(s){
   // Con clave, los dos a la vez y como mucho 3 segundos y medio: si están lentos, YouTube contesta antes
   const both = s => { const a = vidAudioDB(s).catch(() => ''), w = vidWikidata(s).catch(() => ''); return Promise.race([a.then(x => x || w), new Promise(r => setTimeout(() => r(''), 3500))]); };
   const chan = ytKey() && !(old && old[0] && Array.isArray(old[4])) ? vidChannel(s).catch(e => { console.warn('canal', e); return null; }) : null; // a la vez que los catálogos
-  const free = ytKey() ? [['Catálogos', both]] : [['TheAudioDB', vidAudioDB], ['Wikidata', vidWikidata]], yt = ytKey() ? [['Canal', async s => { const c = await Promise.race([chan, new Promise(r => setTimeout(r, 7000))]); if (!c) return ''; s.near = false; s.plays = c.plays; s.more = true; return c.id; }], ['YouTube', vidYouTube]] : [];
+  const free = ytKey() ? [['Catálogos', both]] : [['TheAudioDB', vidAudioDB], ['Wikidata', vidWikidata]], yt = ytKey() ? [['Canal', async s => { const c = await Promise.race([chan, new Promise(r => setTimeout(r, 7000))]); if (!c) return ''; s.near = false; s.plays = c.plays; s.more = true; return c.id; }], ['YouTube', vidYouTube], ['Canal', async s => { const c = await chan; if (!c) return ''; s.near = false; s.plays = c.plays; s.more = true; return c.id; }]] : [];
   for (const [name, f] of [...(old ? [...yt, ...free] : [...free, ...yt]), ['MusicBrainz', vidMusicBrainz]]) {
     try { id = await f(s); if (id && !await videoAlive(id)) id = ''; } catch (e) { id = ''; bad.push(name === 'YouTube' ? 'YouTube (' + e.message + ')' : name); console.warn('video', name, e); }
     if (id) { by = name; break; }
@@ -206,7 +211,7 @@ const ytOut = s => s.vid === 'none' && (s.vidBad || []).some(x => /se acabaron/.
 function ytHTML(s){
   const ok = s.vid && s.vid !== 'loading' && s.vid !== 'none', u = ok ? watchURL(s.vid) : '';
   const info = ok ? `${s.near ? '<div class="yt-msg">No vi uno que diga ser el oficial. Este es el más parecido: compruébalo con el video.</div>' : ''}<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace('https://www.', ''))}</a>`
-    : s.vid === 'none' ? `<div class="yt-msg">No encontré el enlace oficial de esta canción.${ytKey() ? '' : ' <b>En este equipo no está tu clave de Google</b>, así que solo busqué en catálogos gratis, que tienen pocas canciones. <button id="ytKeyGo">Poner la clave</button>'}${ytOut(s) ? ` Se acabaron las búsquedas de hoy (Google da 100 al día) y no la vi en el canal del artista. Vuelven a las ${esc(ytBack())} <button id="ytRetry">Reintentar</button>` : s.vidBad && s.vidBad.length ? ` No respondió: ${esc(s.vidBad.join(', '))}. <button id="ytRetry">Reintentar</button>` : ''}</div><a href="${esc(ytLink(s))}" target="_blank" rel="noopener">Buscar «${esc(s.title)}» en YouTube</a>`
+    : s.vid === 'none' ? `<div class="yt-msg">No encontré el enlace oficial de esta canción.${ytKey() ? '' : ' <b>En este equipo no está tu clave de Google</b>, así que solo busqué en catálogos gratis, que tienen pocas canciones. <button id="ytKeyGo">Poner la clave</button>'}${ytOut(s) ? ` Se acabaron las búsquedas de hoy (Google da 100 al día). Vuelven a las ${esc(ytBack())} ${esc(s.chanWhy || '')} <button id="ytRetry">Reintentar</button>` : s.vidBad && s.vidBad.length ? ` No respondió: ${esc(s.vidBad.join(', '))}. <button id="ytRetry">Reintentar</button>` : ''}</div><a href="${esc(ytLink(s))}" target="_blank" rel="noopener">Buscar «${esc(s.title)}» en YouTube</a>`
     : '<div class="yt-msg">Buscando el enlace oficial…</div>';
   return `<div class="k">Enlace de YouTube</div>${info}<div class="row-actions" style="padding:10px 0 0">${ok ? `<button data-copy="${esc(u)}" data-ok="Enlace copiado">Copiar enlace</button>` : '<button disabled style="opacity:.45">Copiar enlace</button>'}<button data-copy="${esc(songName(s))}" data-ok="Nombre copiado">Copiar nombre</button></div>${foundHTML(s)}`;
 }
