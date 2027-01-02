@@ -293,7 +293,7 @@ async function copyText(txt){
 document.addEventListener('click', async e => {
   const t = e.target;
   if (t.closest('#findOnline')) return openOnline(S.query.trim());
-  if (S.tab !== 'online' || t.closest('[data-like], [data-play]')) return;
+  if (S.tab !== 'online' || t.closest('[data-like], [data-play], [data-ytlink]')) return;
   if (t.closest('#fnHome')) { Object.assign(FN, {song: null, artist: null, from: []}); render(); return; }
   if (t.closest('#fnBack')) { // vuelve a la canción o al artista de antes
     const b = (FN.from || []).pop(); if (b && b.likes) { FN.song = FN.artist = null; S.tab = 'likes'; render(); $('#view').scrollTop = b.y; return; }

@@ -24,7 +24,7 @@ async function songRecs(s){
   } catch (e) { console.warn('recomendadas', e); s.recs = null; s.recBad = true; }
   drawRecs(s);
 }
-const songLi = s => `<li class="track" data-song="${esc(s.id)}">${playArt(s)}<div class="meta"><div class="txt"><div class="t">${esc(s.title)}</div><div class="a">${esc([s.artist, s.album].filter(Boolean).join(' · '))}</div></div><span class="dur">${s.duration ? fmt(s.duration) : ''}</span>${likeBtn(s)}</div></li>`;
+const songLi = s => `<li class="track" data-song="${esc(s.id)}">${playArt(s)}<div class="meta"><div class="txt"><div class="t">${esc(s.title)}</div><div class="a">${esc([s.artist, s.album].filter(Boolean).join(' · '))}</div></div><span class="dur">${s.duration ? fmt(s.duration) : ''}</span>${linkBtn(s)}${likeBtn(s)}</div></li>`;
 // Secciones que se abren y se cierran al tocarlas. Si dejas una abierta, sigue abierta en la próxima canción
 const fold = (id, title, inner) => { const on = !!(FN.folds || {})[id]; return `<button class="fn-lyb${on ? ' open' : ''}" data-fold="${id}" aria-expanded="${on}"><span>${title}</span>${I.chev}</button><div class="fn-fold${on ? '' : ' hidden'}">${inner}</div>`; };
 document.addEventListener('click', e => {
