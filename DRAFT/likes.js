@@ -27,7 +27,7 @@ function likesRow(){
 }
 function renderLikes(){
   const l = likes(), find = likeFinder(), rows = l.map(x => ({x, t: find(x)})), have = rows.filter(r => r.t).length;
-  $('#viewTitle').textContent = 'Me gustan';
+  $('#viewTitle').textContent = 'Me gustan'; $('#topActions').innerHTML = l.length ? `<button id="lkSync">${I.refresh}Actualizar</button>` : '';
   $('#view').innerHTML = `<button class="back" id="lkBack">${I.back}Biblioteca</button>` + (l.length ? `
     <div class="note" style="margin:0 16px 10px">${plural(l.length, 'canción', 'canciones')} · ${have} con MP3. Las que dicen «Sin MP3» necesitan internet.</div>
     ${have ? `<div class="row-actions"><button id="lkPlay">${I.play}Reproducir las que tienen MP3</button></div>` : ''}
@@ -57,12 +57,13 @@ function mp3Sheet(x){
   const pages = myLinks().filter(l => l.kind !== 'foto' && webURL(l.url));
   sheet(`<h4>Añadir el MP3</h4><div class="sub">${esc(songName(x))}</div>
     <div class="note" style="margin:0 4px 12px">Escoge el archivo que ya tienes en el teléfono. Musi le pone el nombre, el artista y la foto, y la canción se oye sin internet.</div>
-    <div class="bar"><button class="btn accent" id="mpPick">Escoger el archivo</button></div>
+    <div class="bar"><button class="btn accent" id="mpPick">Escoger el archivo</button></div>${S.tracks.length ? `<button class="opt" id="mpMine">${I.library}Ya está en mi biblioteca</button>` : ''}
     <div class="note" style="margin:16px 4px 6px">${pages.length ? '¿No lo tienes? Copia el nombre y búscalo en tus páginas:' : '¿No lo tienes? En Buscar → Mis enlaces puedes guardar las páginas donde consigues tu música, y saldrán aquí.'}</div>
     <button class="opt" id="mpCopy">${I.edit}Copiar el nombre</button>${pages.map(l => `<a class="opt" href="${esc(webURL(l.url))}" target="_blank" rel="noopener noreferrer">${I.music}${esc(l.name)}</a>`).join('')}
     <div class="bar"><button class="btn" id="mpNo">Cancelar</button></div>`, el => {
     const art = songImage(x); // se va bajando mientras escoge el archivo
     el.querySelector('#mpNo').onclick = closeSheet;
+    const mine = el.querySelector('#mpMine'); if (mine) mine.onclick = () => pickMine(x);
     el.querySelector('#mpCopy').onclick = async () => toast(await copyText(songName(x)) ? 'Nombre copiado' : 'No se pudo copiar');
     el.querySelector('#mpPick').onclick = () => {
       const i = document.createElement('input'); i.type = 'file'; i.accept = $('#fileInput').accept; i.hidden = true; document.body.appendChild(i);
@@ -77,6 +78,8 @@ async function addMp3(x, f, art){
   let t = S.tracks.find(t => !before.has(t.id));
   if (!t) { const fp = await fingerprint(f).catch(() => ''); t = S.tracks.find(t => (fp && t.fp === fp) || (t.size === f.size && normName(t.fname) === normName(f.name))); } // ese archivo ya estaba en la biblioteca
   if (!t) return;
+  if (!before.has(t.id)) { if (img) { t.likeId = String(x.id); await DB.put('tracks', t); } }
+  else if (!t.likeId && !likes().some(y => y.trackId === t.id)) { await applyLike(t, x, img); if (t.id === currentId) updateNowPlaying(); } // ya estaba, pero sin estos datos
   const l = likes(), k = recKey(x), m = l.find(y => recKey(y) === k); if (m) { m.trackId = t.id; saveLikes(l); }
   if (S.tab === 'likes') render();
   toast(before.has(t.id) ? 'Ese archivo ya estaba en tu biblioteca' : 'Lista para oír sin internet');
